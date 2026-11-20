@@ -1,0 +1,27 @@
+{
+  "name": "earned-autonomy-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agente de referencia: cada función gana o pierde autonomía (sugerir → confirmar → ejecutar solo) con evidencia. Google ADK + Gemini; WhatsApp por la API de PulseChat. DevFest Santa Cruz 2026.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --import tsx --test \"**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "check:frontera": "node scripts/check-frontera.mjs",
+    "check": "npm run typecheck && npm run check:frontera && npm test",
+    "t01:gemini": "tsx scripts/t01-gemini.ts"
+  },
+  "dependencies": {
+    "@google/adk": "2.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3"
+  }
+}

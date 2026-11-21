@@ -7,7 +7,8 @@ services:
       POSTGRES_USER: agente
       POSTGRES_PASSWORD: agente-local
     ports:
-      - "5432:5432"
+      # Solo esta máquina: la clave es de ejemplo y no debe quedar abierta en la red (por ejemplo, el Wi-Fi de un evento).
+      - "127.0.0.1:5432:5432"
     volumes:
       - datos:/var/lib/postgresql/data
 

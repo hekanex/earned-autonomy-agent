@@ -3,6 +3,10 @@ on:
   push:
   pull_request:
 
+# Solo lectura: este workflow no publica nada ni usa secretos.
+permissions:
+  contents: read
+
 jobs:
   check:
     # Tipos, la frontera (agente/ no importa dominio/) y las pruebas. Sin red ni claves: el modelo de las pruebas es falso.

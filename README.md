@@ -51,7 +51,7 @@ Un solo repo, con una frontera que el código hace cumplir: **`agente/` nunca im
 por el contrato de `herramientas/` (`npm run check:frontera`).
 
 ```
-dominio/       negocio sin IA: focos de INPE, contactos (teléfono cifrado), suscripciones, difusiones y el juez
+dominio/       negocio sin IA: focos de calor de INPE, contactos (teléfono cifrado), suscripciones, difusiones y el juez
 herramientas/  contrato: cada función con su clase de riesgo, su nivel inicial y sus argumentos
 agente/        el bucle (ADK + Gemini), el filtro por turno, la escalera (Wilson), el gobierno de cada turno y el verificador
 canal/         WhatsApp por la API de PulseChat: webhook con firma HMAC, idempotencia y envíos
@@ -119,7 +119,7 @@ El agente corre en tu máquina y habla por WhatsApp a través de la API de Pulse
    cuenta. El agente igual atiende solo la suya (el sandbox, o `PULSECHAT_INSTANCE_ID`) y no procesa el resto.
 3. `cp .env.example .env` y completá `GOOGLE_API_KEY`, `PULSECHAT_API_KEY` y `PULSECHAT_WEBHOOK_SECRET`.
 4. `docker compose up -d` y `npm start`: carga INPE, levanta el webhook en `:3000` y te dice el código para unirte.
-5. Desde tu WhatsApp, mandá `join <código>` al número del sandbox y preguntá, por ejemplo, «¿cuántos focos hubo ayer en
+5. Desde tu WhatsApp, mandá `join <código>` al número del sandbox y preguntá, por ejemplo, «¿cuántos focos de calor hubo ayer en
    Chiquitos?». La sesión dura 72 horas, con hasta 50 respuestas por día.
 
 Para una línea real: `PULSECHAT_API_KEY=nx_live_…` y `PULSECHAT_INSTANCE_ID=<id de la instancia>`. El código no cambia.

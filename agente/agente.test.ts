@@ -84,7 +84,8 @@ test('agente: usa consultar_focos y responde; a un contacto nunca se le ofrece d
 });
 
 test('agente: las instrucciones piden «detecciones» y la fuente con la hora de la carga', () => {
-  assert.match(INSTRUCCION, /decí «N detecciones»/);
+  assert.match(INSTRUCCION, /decí «N detecciones de focos de calor»/);
+  assert.match(INSTRUCCION, /nunca «focos» a secas: en Bolivia un «foco» es una bombilla/);
   assert.match(INSTRUCCION, /con la fecha y hora de la carga/);
 });
 

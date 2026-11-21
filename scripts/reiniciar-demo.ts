@@ -21,7 +21,7 @@ try {
     console.log('No se borró nada. Para dejar la demo en cero: npm run reiniciar-demo -- --si');
   } else {
     await base.query(`TRUNCATE ${TABLAS.join(', ')} RESTART IDENTITY`);
-    console.log('Listo: la escalera quedó en cero y el pánico en «normal». Los focos de INPE siguen cargados.');
+    console.log('Listo: la escalera quedó en cero y el pánico en «normal». Los focos de calor de INPE siguen cargados.');
   }
 } finally {
   await base.end();

@@ -22,7 +22,7 @@ const { values } = parseArgs({
 });
 const N = Number(values.conversaciones);
 const M = Number(values.mensajes);
-const PREGUNTAS = ['¿Cuántos focos hay en Chiquitos?', '¿Y en el Beni?', '¿Cuántos focos hay en Velasco?', '¿Dónde hay más focos?'];
+const PREGUNTAS = ['¿Cuántos focos de calor hay en Chiquitos?', '¿Y en el Beni?', '¿Cuántos focos de calor hay en Velasco?', '¿Dónde hay más focos de calor?'];
 
 const enviadoEn = new Map<string, number>(); // teléfono → cuándo se mandó su último mensaje
 const respuestas = new Map<string, number>(); // teléfono → respuestas recibidas

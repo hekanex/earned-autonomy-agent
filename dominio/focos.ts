@@ -91,6 +91,12 @@ export async function fechasCargadas(base: Base): Promise<string[]> {
   return rows.map((r) => r.f);
 }
 
+/** Los lugares que la base conoce (los que tuvieron alguna detección en los días cargados). */
+export async function lugaresConocidos(base: Base): Promise<{ departamento: string; provincia: string }[]> {
+  const { rows } = await base.query<{ departamento: string; provincia: string }>('SELECT DISTINCT departamento, provincia FROM focos');
+  return rows;
+}
+
 /** La consulta directa: implementa `consultar_focos` y es el oráculo. */
 export async function consultarFocos(base: Base, consulta: ConsultaFocos): Promise<ResultadoConsultaFocos> {
   const fechas = await fechasCargadas(base);
@@ -231,7 +237,7 @@ function mismoLugar(a: Lugar, b: Lugar): boolean {
  * Municipios que la gente nombra y su provincia. El CSV de INPE trae provincias, no municipios: sin esta tabla, «San
  * Ignacio de Velasco» no se encuentra, y «San Ignacio» a secas es ambiguo (Santa Cruz o Beni).
  */
-const MUNICIPIOS: Readonly<Record<string, readonly Required<Lugar>[]>> = (() => {
+export const MUNICIPIOS: Readonly<Record<string, readonly Required<Lugar>[]>> = (() => {
   const velasco = { departamento: 'Santa Cruz', provincia: 'José Miguel de Velasco' };
   const moxos = { departamento: 'El Beni', provincia: 'Moxos' };
   const chiquitos = { departamento: 'Santa Cruz', provincia: 'Chiquitos' };

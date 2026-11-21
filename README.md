@@ -5,10 +5,14 @@ en *sugerir*, pasa a *confirmar* o a *ejecutar solo* cuando los números lo just
 Es el código de la charla «De "Sugerir" a "Ejecutar Solo": Arquitectura y Gobernanza de Agentes Autónomos con Gemini en
 Producción» (DevFest Santa Cruz 2026), con [Google ADK](https://adk.dev) para TypeScript y Gemini.
 
-> **En construcción** para el 28 de noviembre de 2026. Hoy el agente ya contesta por WhatsApp sobre los focos de calor:
-> el canal de PulseChat (webhook firmado, sin respuestas duplicadas), la carga diaria de INPE con la consulta directa que
-> hace de juez y el filtro de herramientas por turno con ADK. Falta la escalera en sí (que cada respuesta pase o no por el
-> juez según el nivel de su función), los botones para confirmar y la consola.
+> Para el 28 de noviembre de 2026. Ya funcionan:
+> - la escalera completa: juez, evidencia, subida y bajada solas;
+> - confirmar con botones sobre un plan congelado;
+> - la bandeja del operador y la difusión;
+> - la consola en vivo con el interruptor de pánico;
+> - la compuerta adversarial en CI.
+>
+> Todo contra WhatsApp por la API de PulseChat y datos reales de INPE.
 
 ## Por qué
 
@@ -47,15 +51,31 @@ Un solo repo, con una frontera que el código hace cumplir: **`agente/` nunca im
 por el contrato de `herramientas/` (`npm run check:frontera`).
 
 ```
-dominio/       negocio sin IA: focos, cargas, suscripciones, difusiones, ingesta de INPE
-herramientas/  contrato: cada función con su clase de riesgo y su nivel inicial
-agente/        harness, escalera, sombra, verificador y guardia de inyección (ADK + Gemini)
-canal/         WhatsApp por la API de PulseChat: webhook con firma HMAC y envíos
-consola/       la consola del operador
-compuerta/     escenarios adversariales para CI
+dominio/       negocio sin IA: focos de INPE, contactos (teléfono cifrado), suscripciones, difusiones y el juez
+herramientas/  contrato: cada función con su clase de riesgo, su nivel inicial y sus argumentos
+agente/        el bucle (ADK + Gemini), el filtro por turno, la escalera (Wilson), el gobierno de cada turno y el verificador
+canal/         WhatsApp por la API de PulseChat: webhook con firma HMAC, idempotencia y envíos
+consola/       la consola del operador: escalera en vivo, bandeja, traza e interruptor de pánico
+compuerta/     escenarios adversariales y la escalera de punta a punta, en CI con Postgres
 base/          la conexión a Postgres; cada carpeta trae su esquema.sql
-servidor/      el arranque: conecta todo y atiende cada mensaje de su línea, una sola vez
+servidor/      el arranque: conecta todo, atiende cada mensaje de su línea una sola vez y sirve la consola
 ```
+
+**El gobierno de cada turno** ([agente/gobierno.ts](agente/gobierno.ts)) decide qué pasa con lo que eligió el modelo,
+según el nivel de la función. El modelo no decide eso.
+
+- `consultar_focos` (lectura):
+  - en *sugerir*, el juez compara el borrador con la base **antes** de que salga. Si coincide, sale «✓ verificado» y
+    suma un acuerdo; si no, sale la respuesta de la base y suma una corrección;
+  - en *ejecutar solo*, sale al instante y el juez audita después.
+- `suscribir_alertas` y `dar_de_baja` (escritura reversible):
+  - en *confirmar*, se congela el plan con un hash y salen los botones Sí/No. El «Sí» ejecuta ese plan, con recibo, y
+    solo desde la misma conversación;
+  - en *sugerir*, el pedido va a la bandeja del operador.
+- `difundir_alerta` (escritura pública): la aprueba siempre el operador.
+- Con 50 casos y piso de Wilson ≥ 0,85, una lectura sube sola. Con más de 5 % de correcciones en los últimos 50 casos,
+  baja sola. Las escrituras no suben solas: el sistema propone y el dueño aprueba.
+- El verificador de salida no deja pasar una respuesta que diga que algo se hizo sin un recibo que lo pruebe.
 
 **Antes de cada llamada al modelo**, el harness decide qué herramientas puede usar en ese turno y quita las demás con
 su motivo (`pausa`, `autonomia`, `identidad`, `inyeccion`, `canal`): [agente/permisos.ts](agente/permisos.ts). ADK
@@ -74,7 +94,17 @@ npm run ingesta                        # baja de INPE los últimos 3 días y mue
 ```
 
 Con la base levantada, `DATABASE_URL=postgres://agente:agente-local@localhost:5432/agente npm test` también corre las
-pruebas de la base. Node 22 o más. Las variables están en [.env.example](.env.example).
+pruebas de la base y la compuerta de punta a punta. Node 22 o más. Las variables están en [.env.example](.env.example).
+
+| Comando | Para qué |
+|---|---|
+| `npm start` | el agente: webhook en `:3000` y consola en `:3001` (usuario y clave de `.env`; `?proyector=1` para la pantalla grande) |
+| `npm run reiniciar-demo -- --si` | deja la escalera en cero antes de la charla (conserva los datos de INPE) |
+| `npm run carga -- --conversaciones 300` | prueba de carga contra un PulseChat falso (ver el encabezado de `scripts/carga.ts`) |
+| `npm run borrar-telefonos -- --si` | después del evento: borra contactos, suscripciones y planes |
+
+Con `GEMINI_MODEL=falso` el agente usa un modelo de ensayo, determinista y sin red, para practicar sin gastar Gemini.
+`docker build .` arma la imagen; `docker build --target prueba .` corre la compuerta.
 
 ### Por WhatsApp (sandbox de PulseChat)
 

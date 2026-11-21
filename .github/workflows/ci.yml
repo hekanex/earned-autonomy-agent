@@ -9,8 +9,25 @@ permissions:
 
 jobs:
   check:
-    # Tipos, la frontera (agente/ no importa dominio/) y las pruebas. Sin red ni claves: el modelo de las pruebas es falso.
+    # Tipos, la frontera (agente/ no importa dominio/), las pruebas y la compuerta adversarial. Sin red ni claves: el
+    # modelo de las pruebas es falso. El Postgres es de usar y tirar, con la clave de ejemplo de docker-compose.
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: agente
+          POSTGRES_USER: agente
+          POSTGRES_PASSWORD: agente-local
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agente -d agente"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://agente:agente-local@localhost:5432/agente
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

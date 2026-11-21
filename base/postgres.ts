@@ -12,7 +12,7 @@ export function conectar(url: string, opciones: { esquema?: string } = {}): Base
   if (opciones.esquema && !/^[a-z_][a-z0-9_]*$/.test(opciones.esquema)) throw new Error('nombre de esquema inválido');
   return new pg.Pool({
     connectionString: url,
-    max: 10,
+    max: Number(process.env.BASE_CONEXIONES) || 20,
     ...(opciones.esquema ? { options: `-c search_path=${opciones.esquema}` } : {}),
   });
 }
@@ -25,4 +25,5 @@ export async function aplicarEsquemas(base: Base, archivos: readonly URL[]): Pro
 export const ESQUEMAS: readonly URL[] = [
   new URL('../dominio/esquema.sql', import.meta.url),
   new URL('../canal/esquema.sql', import.meta.url),
+  new URL('../agente/esquema.sql', import.meta.url),
 ];

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autonomía ganada · consola</title>
+    <link rel="stylesheet" href="/estilos.css" />
+  </head>
+  <body>
+    <header>
+      <div class="marca">
+        <strong>De «sugerir» a «ejecutar solo»</strong>
+        <span class="sub">Focos de calor de Bolivia · INPE · demostración, no es una alerta oficial</span>
+      </div>
+      <div class="cabecera-derecha">
+        <span id="reloj" class="etiqueta"></span>
+        <span id="conexion" class="etiqueta">conectando…</span>
+      </div>
+    </header>
+
+    <nav class="solo-operador">
+      <button data-vista="escalera" class="activa">1 · Escalera</button>
+      <button data-vista="bandeja">2 · Bandeja <span id="pendientes" class="globo"></span></button>
+      <button data-vista="traza">3 · Traza</button>
+      <div class="panico">
+        <span>Pánico:</span>
+        <button data-panico="normal">normal</button>
+        <button data-panico="sugerir">todo en sugerir</button>
+        <button data-panico="apagado">apagar el agente</button>
+      </div>
+    </nav>
+
+    <main>
+      <section id="escalera" class="vista activa">
+        <div class="escalera-grilla">
+          <div id="funciones" class="funciones"></div>
+          <aside class="union">
+            <div id="qr"></div>
+            <p id="union-texto"></p>
+            <p class="contador"><span id="conversaciones">0</span> conversaciones · <span id="turnos">0</span> mensajes</p>
+            <h3>Cambios de nivel</h3>
+            <ol id="cambios"></ol>
+          </aside>
+        </div>
+      </section>
+
+      <section id="bandeja" class="vista">
+        <div class="barra">
+          <h2>Bandeja de aprobaciones</h2>
+          <button id="redactar" class="solo-operador">Redactar alertas del día</button>
+        </div>
+        <div id="items"></div>
+      </section>
+
+      <section id="traza" class="vista">
+        <h2>Traza de cada mensaje</h2>
+        <div id="lista-turnos"></div>
+      </section>
+    </main>
+
+    <div id="aviso" class="aviso"></div>
+    <script src="/app.js"></script>
+  </body>
+</html>

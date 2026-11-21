@@ -43,7 +43,20 @@ document.querySelectorAll('nav [data-vista]').forEach((b) =>
 document.querySelectorAll('[data-panico]').forEach((b) =>
   b.addEventListener('click', async () => {
     const modo = b.dataset.panico;
-    if (modo === 'apagado' && !confirm('¿Apagar el agente? Va a contestar un mensaje fijo, sin el modelo.')) return;
+    // Apagar pide un segundo toque en el mismo botón (no un cuadro del navegador: algunos navegadores no lo muestran).
+    if (modo === 'apagado' && b.dataset.armado !== 'si') {
+      b.dataset.armado = 'si';
+      const texto = b.textContent;
+      b.textContent = '¿Seguro? Tocá de nuevo';
+      b.classList.add('peligro');
+      setTimeout(() => {
+        b.dataset.armado = '';
+        b.textContent = texto;
+        b.classList.remove('peligro');
+      }, 4000);
+      return;
+    }
+    b.dataset.armado = '';
     await api('/api/panico', { modo }).then(() => avisar(`Pánico: ${modo}`), (e) => avisar(e.message));
     cargarEstado();
   }),

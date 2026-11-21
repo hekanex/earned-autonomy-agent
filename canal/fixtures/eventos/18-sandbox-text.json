@@ -1,0 +1,1 @@
+{"event":"message.received","version":"v2","delivery_id":"dlv-18","timestamp":"2026-11-21T14:03:11Z","data":{"instance_id":"sandbox","from":"000000000000","from_user_id":null,"push_name":"Ana","timestamp":1763733791,"context":null,"message_id":"wamid.IN18","text":"Hola desde el sandbox","sandbox":true,"type":"text"}}

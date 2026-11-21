@@ -5,8 +5,10 @@ en *sugerir*, pasa a *confirmar* o a *ejecutar solo* cuando los números lo just
 Es el código de la charla «De "Sugerir" a "Ejecutar Solo": Arquitectura y Gobernanza de Agentes Autónomos con Gemini en
 Producción» (DevFest Santa Cruz 2026), con [Google ADK](https://adk.dev) para TypeScript y Gemini.
 
-> **En construcción** para el 28 de noviembre de 2026. Hoy está el filtro de herramientas por turno con ADK, la decisión
-> de qué herramienta puede usar el modelo en cada turno y el esqueleto del repo.
+> **En construcción** para el 28 de noviembre de 2026. Hoy el agente ya contesta por WhatsApp sobre los focos de calor:
+> el canal de PulseChat (webhook firmado, sin respuestas duplicadas), la carga diaria de INPE con la consulta directa que
+> hace de juez y el filtro de herramientas por turno con ADK. Falta la escalera en sí (que cada respuesta pase o no por el
+> juez según el nivel de su función), los botones para confirmar y la consola.
 
 ## Por qué
 
@@ -51,6 +53,8 @@ agente/        harness, escalera, sombra, verificador y guardia de inyección (A
 canal/         WhatsApp por la API de PulseChat: webhook con firma HMAC y envíos
 consola/       la consola del operador
 compuerta/     escenarios adversariales para CI
+base/          la conexión a Postgres; cada carpeta trae su esquema.sql
+servidor/      el arranque: conecta todo y atiende cada mensaje de su línea, una sola vez
 ```
 
 **Antes de cada llamada al modelo**, el harness decide qué herramientas puede usar en ese turno y quita las demás con
@@ -65,10 +69,30 @@ herramienta que no se le ofreció, ADK no la ejecuta y le contesta que no existe
 npm install
 npm run check                          # tipos, frontera y pruebas (sin red: el modelo de las pruebas es falso)
 GOOGLE_API_KEY=... npm run t01:gemini  # el mismo filtro con Gemini real
-docker compose up -d                   # Postgres para lo que sigue
+docker compose up -d                   # Postgres (solo en esta máquina)
+npm run ingesta                        # baja de INPE los últimos 3 días y muestra un resumen
 ```
 
-Node 22 o más. Las variables están en [.env.example](.env.example).
+Con la base levantada, `DATABASE_URL=postgres://agente:agente-local@localhost:5432/agente npm test` también corre las
+pruebas de la base. Node 22 o más. Las variables están en [.env.example](.env.example).
+
+### Por WhatsApp (sandbox de PulseChat)
+
+El agente corre en tu máquina y habla por WhatsApp a través de la API de PulseChat. Para desarrollar alcanza el
+**sandbox**: un número compartido al que te unís desde tu teléfono, sin línea propia.
+
+1. `ngrok http 3000` para que PulseChat llegue a tu máquina (con el dominio fijo gratis de ngrok, la URL no cambia).
+2. En el panel de developers de PulseChat: una clave **de test** (`nx_test_…`) y un webhook `v2` de **todas las
+   líneas** con `message.received`, apuntando a `https://<tu-url-de-ngrok>/webhook`. Guardá el secreto: se ve una
+   sola vez. Al crear la clave, el selector «Modo» viene en Live: elegí **Test**. La URL de ngrok copiala de
+   `http://127.0.0.1:4040`, no de la terminal (ahí puede verse cortada). Usá una cuenta sin líneas reales: ese webhook recibe también lo que entra por las líneas reales de la
+   cuenta. El agente igual atiende solo la suya (el sandbox, o `PULSECHAT_INSTANCE_ID`) y no procesa el resto.
+3. `cp .env.example .env` y completá `GOOGLE_API_KEY`, `PULSECHAT_API_KEY` y `PULSECHAT_WEBHOOK_SECRET`.
+4. `docker compose up -d` y `npm start`: carga INPE, levanta el webhook en `:3000` y te dice el código para unirte.
+5. Desde tu WhatsApp, mandá `join <código>` al número del sandbox y preguntá, por ejemplo, «¿cuántos focos hubo ayer en
+   Chiquitos?». La sesión dura 72 horas, con hasta 50 respuestas por día.
+
+Para una línea real: `PULSECHAT_API_KEY=nx_live_…` y `PULSECHAT_INSTANCE_ID=<id de la instancia>`. El código no cambia.
 
 ## Licencia
 

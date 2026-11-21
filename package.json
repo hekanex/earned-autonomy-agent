@@ -13,14 +13,18 @@
     "typecheck": "tsc --noEmit",
     "check:frontera": "node scripts/check-frontera.mjs",
     "check": "npm run typecheck && npm run check:frontera && npm test",
-    "t01:gemini": "tsx scripts/t01-gemini.ts"
+    "t01:gemini": "tsx scripts/t01-gemini.ts",
+    "start": "tsx servidor/principal.ts",
+    "ingesta": "tsx scripts/ingesta.ts"
   },
   "dependencies": {
     "@google/adk": "2.5.0",
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "~5.9.3"
   }

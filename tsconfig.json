@@ -12,6 +12,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["agente", "herramientas", "dominio", "canal", "compuerta", "scripts"],
+  "include": ["agente", "herramientas", "dominio", "canal", "compuerta", "base", "servidor", "scripts"],
   "exclude": ["node_modules", "consola"]
 }

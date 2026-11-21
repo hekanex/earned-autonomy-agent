@@ -1,0 +1,70 @@
+/**
+ * Los envíos por la API pública de PulseChat. Se responde por la misma línea por la que llegó el mensaje: el sandbox
+ * (clave `nx_test_`) o una instancia (clave `nx_live_`).
+ */
+export const API_PULSECHAT = 'https://api-pulsechat.hekanex.com/v1';
+
+/** El máximo de WhatsApp es 4096 caracteres; más largo, Meta lo rechaza sin avisar. */
+export const MAXIMO_TEXTO = 4000;
+
+export type Saliente =
+  | { type: 'text'; text: string }
+  /** De 1 a 3 botones. El `id` vuelve en el toque (`interactive.id`). */
+  | { type: 'buttons'; text: string; buttons: { id: string; text: string }[] };
+
+export interface ClientePulseChat {
+  enviar(linea: string, destino: string, mensaje: Saliente, claveIdempotencia?: string): Promise<{ deliveryId: string | null }>;
+  /** Solo sandbox: el código para unirse y el número al que se manda `join <código>`. */
+  codigoDeUnion(): Promise<{ codigo: string; numero: string | null }>;
+}
+
+export class ErrorPulseChat extends Error {
+  constructor(
+    readonly status: number,
+    readonly codigo: string,
+  ) {
+    // Sin el cuerpo de la respuesta: puede traer el teléfono.
+    super(`PulseChat respondió ${status} (${codigo})`);
+  }
+}
+
+export function crearClientePulseChat(op: { clave: string; base?: string; fetch?: typeof fetch }): ClientePulseChat {
+  const base = (op.base ?? API_PULSECHAT).replace(/\/+$/, '');
+  const f = op.fetch ?? fetch;
+
+  async function pedir(metodo: 'GET' | 'POST', ruta: string, cuerpo?: object, extra: Record<string, string> = {}): Promise<unknown> {
+    const res = await f(base + ruta, {
+      method: metodo,
+      headers: { 'x-api-key': op.clave, ...(cuerpo ? { 'content-type': 'application/json' } : {}), ...extra },
+      ...(cuerpo ? { body: JSON.stringify(cuerpo) } : {}),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const json: unknown = await res.json().catch(() => null);
+    if (!res.ok) throw new ErrorPulseChat(res.status, codigoDeError(json));
+    return json;
+  }
+
+  return {
+    async enviar(linea, destino, mensaje, claveIdempotencia) {
+      const ruta = linea === 'sandbox' ? '/sandbox/messages' : `/instances/${encodeURIComponent(linea)}/messages`;
+      const m = 'text' in mensaje && mensaje.text.length > MAXIMO_TEXTO ? { ...mensaje, text: mensaje.text.slice(0, MAXIMO_TEXTO - 1) + '…' } : mensaje;
+      const r = (await pedir('POST', ruta, { to: destino, ...m }, claveIdempotencia ? { 'idempotency-key': claveIdempotencia } : {})) as {
+        delivery_id?: unknown;
+      } | null;
+      return { deliveryId: typeof r?.delivery_id === 'string' ? r.delivery_id : null };
+    },
+    async codigoDeUnion() {
+      const r = (await pedir('GET', '/sandbox/join-code')) as { join_code?: unknown; sandbox_number?: unknown } | null;
+      if (typeof r?.join_code !== 'string') throw new ErrorPulseChat(200, 'sin join_code');
+      return { codigo: r.join_code, numero: typeof r.sandbox_number === 'string' ? r.sandbox_number : null };
+    },
+  };
+}
+
+/** El contrato de errores de la API pública es `{ error: { code, message } }`. */
+function codigoDeError(json: unknown): string {
+  const e = (json as { error?: unknown } | null)?.error;
+  if (typeof e === 'string') return e;
+  const code = (e as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' ? code : 'sin código';
+}

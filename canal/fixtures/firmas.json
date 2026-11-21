@@ -1,0 +1,11 @@
+{
+  "secret": "whsec_test_ejemplo",
+  "signatures": {
+    "01-text": "sha256=9836a552961b7219611715bb5b9ca3d622fb2e30423f25e510b26ee7f4fe042e",
+    "02-button": "sha256=61a4b9f9a8c2217d45d5087f58d88610f10f51978db338cb70ca05bf71a7d064",
+    "11-sent": "sha256=0513e260a4b327ce29012be5042c3c59cb49c75022131e479a0df87d1dd4b463",
+    "15-sandbox-button": "sha256=47c73680b7202babbc7e336f8982c6ca37ea9dc16e5d54df084784e2ee10578b",
+    "17-sample": "sha256=668db27c391f5a8420c4d6e85680da4ea098f6e0805ca4f015c900a3fcb15b19",
+    "18-sandbox-text": "sha256=ba74ed2eea2e1602b8bc086c3b39613dd2de6a806aec405fbe5b3105ceff10cf"
+  }
+}

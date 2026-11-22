@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { escalonDeAbajo, evaluar, pisoDeWilson, type Evidencia } from './escalera.js';
 
 const ev = (p: Partial<Evidencia>): Evidencia => ({
-  funcion: 'consultar_focos',
+  funcion: 'consultar',
   clase: 'lectura',
   nivel: 'sugerir',
   casos: 0,
@@ -46,7 +46,7 @@ test('la bajada: más de 5 % de correcciones en los últimos 50 (con al menos 25
 });
 
 test('escritura reversible: la propone el sistema y la aprueba el dueño; a ejecutar solo hace falta la marca', () => {
-  const e = ev({ funcion: 'suscribir_alertas', clase: 'escritura_reversible', nivel: 'confirmar', casos: 200, acuerdos: 200 });
+  const e = ev({ funcion: 'reservar', clase: 'escritura_reversible', nivel: 'confirmar', casos: 200, acuerdos: 200 });
   const sinMarca = evaluar(e, { ahora });
   assert.equal(sinMarca.decision, 'mantener');
   assert.ok(sinMarca.falta.includes('el dueño tiene que marcarla como reversible'));

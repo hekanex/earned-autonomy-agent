@@ -9,11 +9,14 @@ import type { Salida } from '../agente/gobierno.js';
 import { registroEnMemoria } from '../canal/duplicados.js';
 import { leerSobre, type Sobre } from '../canal/eventos.js';
 import type { ClientePulseChat, Saliente } from '../canal/pulsechat.js';
-import { AVISO, BORRADO, crearAtencion, enmascarar, idDeConversacion, SOLO_TEXTO } from './atender.js';
+import { crearAtencion, enmascarar, idDeConversacion } from './atender.js';
 import { leerConfiguracion } from './configuracion.js';
 import { crearConsola } from './consola.js';
+import { crearDifusion } from './difusion.js';
 
 const BASE = { GOOGLE_API_KEY: 'g', PULSECHAT_WEBHOOK_SECRET: 's', DATABASE_URL: 'postgres://x', CLAVE_TELEFONOS: 'c' };
+/** Los textos fijos que trae el contrato del negocio (acá, uno de prueba). */
+const TEXTOS = { aviso: 'Hola, soy un asistente de prueba.', soloTexto: 'Por ahora solo leo texto.', borrado: 'Borramos tu número.' };
 
 test('configuración: sandbox con nx_test_, línea con nx_live_, el reloj de la demo y el modelo falso sin clave de Gemini', () => {
   const sandbox = leerConfiguracion({ ...BASE, PULSECHAT_API_KEY: 'nx_test_1' });
@@ -69,6 +72,7 @@ function armar(linea = 'sandbox') {
         borrados.push(id);
       },
     },
+    textos: TEXTOS,
     pulsechat: {
       async enviar(l, destino, mensaje) {
         envios.push({ linea: l, destino, mensaje });
@@ -90,7 +94,7 @@ test('atención: el primer mensaje lleva el aviso de privacidad; el reintento no
   await a.atender(evento('18-sandbox-text'));
   assert.deepEqual(a.atendidos, [{ contactoId: 1, texto: 'Hola desde el sandbox' }]);
   assert.equal(a.envios.length, 1);
-  assert.equal(a.envios[0]?.mensaje.text, `${AVISO}\n\nrespuesta`);
+  assert.equal(a.envios[0]?.mensaje.text, `${TEXTOS.aviso}\n\nrespuesta`);
   assert.equal(a.envios[0]?.linea, 'sandbox');
   assert.ok(a.auditado());
   assert.ok(a.registro.every((l) => !l.includes('000000000000') && !l.includes('Hola desde')), 'sin teléfonos ni textos en el registro');
@@ -113,14 +117,14 @@ test('atención: otra línea del tenant no se atiende; un toque de plan va al go
   });
   assert.equal(b.envios.at(-1)?.mensaje.text, 'tocado');
   await b.atender({ event: 'message.received', delivery_id: 'd2', data: { instance_id: 'inst-uuid-1', from: '000000000000', message_id: 'wamid.I', type: 'image' } });
-  assert.equal(b.envios.at(-1)?.mensaje.text, SOLO_TEXTO);
+  assert.equal(b.envios.at(-1)?.mensaje.text, TEXTOS.soloTexto);
 });
 
 test('atención: «borrar mis datos» borra el contacto y lo confirma', async () => {
   const a = armar();
   await a.atender({ event: 'message.received', delivery_id: 'd', data: { instance_id: 'sandbox', from: '1234567', message_id: 'w1', type: 'text', text: 'Borrar mis datos' } });
   assert.deepEqual(a.borrados, [1]);
-  assert.equal(a.envios[0]?.mensaje.text, BORRADO);
+  assert.equal(a.envios[0]?.mensaje.text, TEXTOS.borrado);
   assert.equal(a.atendidos.length, 0, 'no pasa por el agente');
 });
 
@@ -148,7 +152,8 @@ test('consola: sin clave, 401; con clave, el estado, el pánico y los eventos en
       marcarReversible: async () => {},
     },
     union: async () => ({ enlace: 'https://wa.me/59100000000?text=join%20x', texto: 'Escaneá' }),
-    redactarAlertas: async () => 0,
+    negocio: { subtitulo: 'Tienda de prueba', redactar: null },
+    redactar: null,
     registrar: () => {},
   });
   s.listen(0, '127.0.0.1');
@@ -158,8 +163,10 @@ test('consola: sin clave, 401; con clave, el estado, el pánico y los eventos en
   try {
     assert.equal((await fetch(`${base}/api/estado`)).status, 401);
     assert.equal((await fetch(`${base}/api/estado`, { headers: { authorization: `Basic ${Buffer.from('operador:otra').toString('base64')}` } })).status, 401);
-    const estado = (await (await fetch(`${base}/api/estado`, { headers: auth })).json()) as { union: { qr: string } };
+    const estado = (await (await fetch(`${base}/api/estado`, { headers: auth })).json()) as { union: { qr: string }; negocio: { subtitulo: string } };
     assert.match(estado.union.qr, /^<svg/);
+    assert.equal(estado.negocio.subtitulo, 'Tienda de prueba', 'lo que la consola muestra del negocio sale del contrato');
+    assert.equal((await fetch(`${base}/api/difusion/redactar`, { method: 'POST', headers: auth })).status, 404, 'un negocio sin difusión no redacta');
     assert.match(await (await fetch(`${base}/`, { headers: auth })).text(), /Autonomía ganada/);
     const p = await fetch(`${base}/api/panico`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: '{"modo":"apagado"}' });
     assert.equal(p.status, 200);
@@ -170,7 +177,7 @@ test('consola: sin clave, 401; con clave, el estado, el pánico y los eventos en
     const sse = await fetch(`${base}/api/eventos`, { headers: auth, signal: ctrl.signal });
     const lector = sse.body?.getReader();
     await lector?.read(); // «: conectado»
-    eventos.emit('evento', { tipo: 'nivel', funcion: 'consultar_focos', de: 'sugerir', a: 'ejecutar_solo', motivo: 'x', quien: 'sistema' });
+    eventos.emit('evento', { tipo: 'nivel', funcion: 'consultar', de: 'sugerir', a: 'ejecutar_solo', motivo: 'x', quien: 'sistema' });
     const { value } = (await lector?.read()) ?? {};
     assert.match(new TextDecoder().decode(value), /"tipo":"nivel"/);
     ctrl.abort();
@@ -178,4 +185,54 @@ test('consola: sin clave, 401; con clave, el estado, el pánico y los eventos en
     s.close();
     s.closeAllConnections();
   }
+});
+
+test('difusión: los borradores nuevos van a la bandeja (uno pendiente por clave) y la aprobada sale con su clave de envío', async () => {
+  const bandeja: { funcion: string; borrador: string; datos: Record<string, unknown> }[] = [];
+  const envios: (string | undefined)[] = [];
+  const registradas: unknown[] = [];
+  const difusion = crearDifusion({
+    difusion: {
+      async redactar() {
+        return [
+          { funcion: 'anunciar', clave: 'yerba', envio: 'yerba:1', texto: 'Oferta de yerba', destinatarios: 2, datos: { producto: 'yerba' } },
+          { funcion: 'anunciar', clave: 'cafe', envio: 'cafe:1', texto: 'Oferta de café', destinatarios: 1, datos: { producto: 'cafe' } },
+        ];
+      },
+      async destinatarios() {
+        return [
+          { id: 1, telefono: '000000000001' },
+          { id: 2, telefono: '000000000002' },
+        ];
+      },
+      async registrar(funcion, _datos, texto, r) {
+        registradas.push({ funcion, texto, ...r });
+      },
+    },
+    registro: {
+      async alBandeja(i) {
+        bandeja.push({ funcion: i.funcion, borrador: i.borrador, datos: i.datos ?? {} });
+        return bandeja.length;
+      },
+      async hayPendienteDeDifusion(clave) {
+        return clave === 'cafe';
+      },
+    },
+    pulsechat: {
+      async enviar(_linea, _destino, _mensaje, clave) {
+        envios.push(clave);
+        return { deliveryId: 'dlv' };
+      },
+      async codigoDeUnion() {
+        return { codigo: 'x', numero: null };
+      },
+    } satisfies ClientePulseChat,
+    linea: 'sandbox',
+    registrar: () => {},
+  });
+  assert.equal(await difusion.redactar(), 1, 'el del café ya tenía uno pendiente');
+  assert.deepEqual(bandeja, [{ funcion: 'anunciar', borrador: 'Oferta de yerba', datos: { producto: 'yerba', clave: 'yerba', envio: 'yerba:1', destinatarios: 2 } }]);
+  assert.deepEqual(await difusion.difundir('anunciar', bandeja[0]?.datos ?? {}, 'Oferta de yerba'), { destinatarios: 2, enviados: 2 });
+  assert.deepEqual(envios, ['difusion:yerba:1:1', 'difusion:yerba:1:2'], 'una clave de idempotencia por destinatario y por contenido');
+  assert.deepEqual(registradas, [{ funcion: 'anunciar', texto: 'Oferta de yerba', destinatarios: 2, enviados: 2 }]);
 });

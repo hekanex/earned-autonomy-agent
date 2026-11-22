@@ -6,7 +6,7 @@
  * El nivel de cada función no quita herramientas; decide qué pasa DESPUÉS de que el modelo la elige (sugerir, confirmar
  * o ejecutar solo).
  */
-import type { FuncionDelNegocio, Nivel } from '../herramientas/catalogo.js';
+import type { FuncionDelNegocio, Nivel } from './contrato.js';
 
 export type MotivoQuitada = 'pausa' | 'autonomia' | 'identidad' | 'inyeccion' | 'canal';
 

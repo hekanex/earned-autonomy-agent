@@ -63,8 +63,8 @@ document.querySelectorAll('[data-panico]').forEach((b) =>
 );
 
 $('#redactar').addEventListener('click', async () => {
-  const r = await api('/api/alertas/redactar', {}).catch((e) => avisar(e.message));
-  if (r) avisar(r.borradores ? `${r.borradores} borrador(es) nuevos en la bandeja` : 'No hay alertas nuevas para redactar');
+  const r = await api('/api/difusion/redactar', {}).catch((e) => avisar(e.message));
+  if (r) avisar(r.borradores ? `${r.borradores} borrador(es) nuevos en la bandeja` : 'No hay nada nuevo para redactar');
   cargarBandeja();
 });
 
@@ -113,6 +113,10 @@ async function cargarEstado() {
     }
     nivelesAnteriores[f.funcion] = f.nivel;
   }
+  // Lo que es del negocio: el subtítulo y, si difunde, el botón que arma los borradores.
+  $('#subtitulo').textContent = e.negocio?.subtitulo ?? '';
+  $('#redactar').textContent = e.negocio?.redactar ?? '';
+  $('#redactar').style.display = e.negocio?.redactar ? '' : 'none';
   $('#reloj').textContent = e.diasMinimos === 14 ? 'Reloj real: 14 días' : `Reloj de demo: ${e.diasMinimos} días (el real es 14)`;
   $('#reloj').className = `etiqueta ${e.diasMinimos === 14 ? '' : 'alerta'}`;
   $('#conversaciones').textContent = e.contadores.conversaciones;
@@ -138,8 +142,8 @@ async function cargarBandeja() {
     items
       .map(
         (i) => `<div class="item" data-id="${i.id}">
-      <div class="barra"><strong>${i.tipo === 'difusion' ? 'Alerta para los suscriptores' : 'Pedido de un contacto'} · ${i.funcion}</strong>
-      <span class="clase">#${i.id} · ${new Date(i.creadoEn).toLocaleTimeString('es-BO')}${i.datos?.suscriptores ? ` · ${i.datos.suscriptores} suscriptor(es)` : ''}</span></div>
+      <div class="barra"><strong>${i.tipo === 'difusion' ? 'Difusión' : 'Pedido de un contacto'} · ${i.funcion}</strong>
+      <span class="clase">#${i.id} · ${new Date(i.creadoEn).toLocaleTimeString('es-BO')}${i.datos?.destinatarios ? ` · ${i.datos.destinatarios} destinatario(s)` : ''}</span></div>
       ${i.tipo === 'difusion' ? `<textarea>${esc(i.borrador)}</textarea>` : `<p>${esc(i.borrador)}</p>`}
       <div class="acciones"><button class="primario" data-aprobar>Aprobar${i.tipo === 'difusion' ? ' y enviar' : ''}</button><button class="peligro" data-rechazar>Rechazar</button></div>
     </div>`,

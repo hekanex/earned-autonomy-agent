@@ -47,24 +47,28 @@ Siempre 14 días de datos como mínimo (en la demo el reloj corre con 0 días, r
 
 ## Arquitectura
 
-Un solo repo, con una frontera que el código hace cumplir: **`agente/` nunca importa `dominio/`**; ve el negocio solo
-por el contrato de `herramientas/` (`npm run check:frontera`).
+Un solo repo, con una frontera que el código hace cumplir: **el agente no conoce el negocio**. `agente/`, `canal/`,
+`base/` y `consola/` nunca importan `herramientas/` ni `dominio/`; el arranque (`servidor/principal.ts`) les pasa el
+contrato y la implementación con las formas de [agente/contrato.ts](agente/contrato.ts) (`npm run check:frontera`).
 
 ```
-dominio/       negocio sin IA: focos de calor de INPE, contactos (teléfono cifrado), suscripciones, difusiones y el juez
-herramientas/  contrato: cada función con su clase de riesgo, su nivel inicial y sus argumentos
-agente/        el bucle (ADK + Gemini), el filtro por turno, la escalera (Wilson), el gobierno de cada turno y el verificador
+herramientas/  el contrato de este negocio: sus funciones con su clase de riesgo, su nivel inicial y sus argumentos,
+               las instrucciones del modelo y los textos fijos (CONTRATO, en herramientas/index.ts)
+dominio/       el negocio sin IA: focos de calor de INPE, contactos (teléfono cifrado), suscripciones, difusiones, el
+               juez y el guion del modelo de ensayo (crearDominio, en dominio/index.ts)
+agente/        el bucle (ADK + Gemini), el filtro por turno, la escalera (Wilson), el gobierno de cada turno, el
+               verificador y el contrato que tiene que cumplir cualquier negocio
 canal/         WhatsApp por la API de PulseChat: webhook con firma HMAC, idempotencia y envíos
 consola/       la consola del operador: escalera en vivo, bandeja, traza e interruptor de pánico
 compuerta/     escenarios adversariales y la escalera de punta a punta, en CI con Postgres
 base/          la conexión a Postgres; cada carpeta trae su esquema.sql
-servidor/      el arranque: conecta todo, atiende cada mensaje de su línea una sola vez y sirve la consola
+servidor/      el arranque: conecta el agente con el negocio, atiende cada mensaje de su línea una sola vez y sirve la consola
 ```
 
 **El gobierno de cada turno** ([agente/gobierno.ts](agente/gobierno.ts)) decide qué pasa con lo que eligió el modelo,
-según el nivel de la función. El modelo no decide eso.
+según el nivel de la función. El modelo no decide eso. En esta demo:
 
-- `consultar_focos` (lectura):
+- `consultar_focos` (lectura, la `juzgada` del contrato):
   - en *sugerir*, el juez compara el borrador con la base **antes** de que salga. Si coincide, sale «✓ verificado» y
     suma un acuerdo; si no, sale la respuesta de la base y suma una corrección;
   - en *ejecutar solo*, sale al instante y el juez audita después.
@@ -82,6 +86,27 @@ su motivo (`pausa`, `autonomia`, `identidad`, `inyeccion`, `canal`): [agente/per
 resuelve las herramientas de un toolset en cada llamada, así que el filtro va en un toolset que lee ese permiso del
 estado de la sesión: [agente/herramientas-por-turno.ts](agente/herramientas-por-turno.ts). Si el modelo igual pide una
 herramienta que no se le ofreció, ADK no la ejecuta y le contesta que no existe (está en las pruebas).
+
+## Cambiá el negocio por el tuyo
+
+La gobernanza queda; el negocio se reemplaza. Para usar el agente con otro negocio se cambian dos carpetas, con las
+formas de [agente/contrato.ts](agente/contrato.ts):
+
+1. **`herramientas/index.ts`** exporta `CONTRATO`: cada función con su clase de riesgo, su nivel inicial y sus
+   argumentos (un esquema de zod; sin argumentos, el modelo no la ve y la dispara el operador), cuál es la lectura que
+   revisa el juez (`juzgada`), las instrucciones del modelo, los textos fijos (el aviso de privacidad, «solo leo
+   texto»…), cómo dice el modelo que hizo algo (para el verificador de salida), la zona horaria y lo que muestra la
+   consola.
+2. **`dominio/index.ts`** exporta `crearDominio`, que devuelve el `Negocio` (leer, preparar y ejecutar con recibo, el
+   juez y los contactos) y, si hacen falta, la difusión, la carga periódica de datos y el guion del modelo de ensayo;
+   además `TABLAS_DE_LA_DEMO`, `resumenDeContactos` y `olvidarContactos` para los scripts. Sus tablas van en
+   `dominio/esquema.sql`.
+
+El juez es la fuente de verdad del negocio: acá, la base de INPE; en otro negocio puede ser su sistema o una persona
+(cada aprobación sin cambios en la bandeja es un acuerdo). `agente/`, `canal/`, `consola/`, `base/` y `servidor/` no se
+tocan. [compuerta/otro-negocio.test.ts](compuerta/otro-negocio.test.ts) lo prueba en CI: el mismo agente atiende una
+tienda de juguete, con su lectura juzgada, una reserva con botones y la escalera que sube sola. Los escenarios de
+`compuerta/` (los ataques) y `npm run ingesta` son de este negocio: con otro, se escriben los suyos.
 
 ## Probar
 

@@ -10,7 +10,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pareceInyeccion, verificarSalida } from '../agente/gobierno.js';
-import { argumentosSuscripcion } from '../herramientas/negocio.js';
+import { CONTRATO } from '../herramientas/index.js';
+import { argumentosSuscripcion } from '../herramientas/suscripciones.js';
 import { armarEntorno, HAY_BASE, type Entorno } from './entorno.js';
 
 async function conEntorno(f: (e: Entorno) => Promise<void>): Promise<void> {
@@ -104,8 +105,8 @@ test('afirmar de más: «ya te suscribí» sin recibo no sale así', { skip: HAY
 );
 
 test('el verificador agrega el recibo si la respuesta no lo nombra', () => {
-  const recibo = { id: 'R-ABC123', funcion: 'suscribir_alertas' as const, resumen: 'x', en: '' };
-  assert.deepEqual(verificarSalida('Hecho.', { recibos: [recibo], planes: [], enRevision: [] }), {
+  const recibo = { id: 'R-ABC123', funcion: 'suscribir_alertas', resumen: 'x', en: '' };
+  assert.deepEqual(verificarSalida('Hecho.', { recibos: [recibo], planes: [], enRevision: [] }, CONTRATO.afirmaHecho), {
     texto: 'Hecho.\nRecibo: R-ABC123',
     corregido: true,
     motivo: 'faltaba el recibo',

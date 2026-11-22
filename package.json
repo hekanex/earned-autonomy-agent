@@ -15,7 +15,7 @@
     "check": "npm run typecheck && npm run check:frontera && npm test",
     "t01:gemini": "tsx scripts/t01-gemini.ts",
     "start": "tsx servidor/principal.ts",
-    "ingesta": "tsx scripts/ingesta.ts",
+    "ingesta": "tsx dominio/ingesta.ts",
     "borrar-telefonos": "tsx scripts/borrar-telefonos.ts",
     "carga": "tsx scripts/carga.ts",
     "reiniciar-demo": "tsx scripts/reiniciar-demo.ts"

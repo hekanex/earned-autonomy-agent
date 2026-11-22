@@ -17,7 +17,7 @@
  * Una diferencia con producción: para SUBIR cuentan solo los casos desde el último cambio de nivel. Sin eso, una función
  * que acaba de bajar volvería a subir en el caso siguiente con el piso que ya tenía.
  */
-import type { ClaseDeRiesgo, Nivel } from '../herramientas/catalogo.js';
+import type { ClaseDeRiesgo, Nivel } from './contrato.js';
 
 export const NIVELES: readonly Nivel[] = ['sugerir', 'confirmar', 'ejecutar_solo'];
 export const DIAS_MINIMOS = 14;

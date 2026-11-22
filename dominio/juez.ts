@@ -5,8 +5,11 @@
  * pregunta por dos lugares a la vez no cuentan como caso.
  */
 import type { ConsultaFocos, Lugar, ResultadoConsultaFocos } from '../herramientas/consultar-focos.js';
-import type { Veredicto } from '../herramientas/negocio.js';
+import type { Veredicto } from '../agente/contrato.js';
 import { MUNICIPIOS, normalizar } from './focos.js';
+
+/** El veredicto del contrato, con lo que entendió el juez de la pregunta (queda en la traza). */
+export type VeredictoFocos = Veredicto & { consulta?: ConsultaFocos };
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DEPARTAMENTOS = ['Santa Cruz', 'El Beni', 'La Paz', 'Pando', 'Cochabamba', 'Tarija', 'Chuquisaca', 'Oruro', 'Potosí'];
@@ -78,7 +81,7 @@ export async function juzgar(
     consultar: (c: ConsultaFocos) => Promise<ResultadoConsultaFocos>;
     conocidos: () => Promise<{ departamento: string; provincia: string }[]>;
   },
-): Promise<Veredicto> {
+): Promise<VeredictoFocos> {
   const i = interpretar(pregunta, hoy, await deps.conocidos());
   if ('noAplica' in i) return { aplica: false, motivo: i.noAplica };
   const r = await deps.consultar(i.consulta);

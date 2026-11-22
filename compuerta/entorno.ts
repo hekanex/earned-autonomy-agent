@@ -1,18 +1,21 @@
 /**
  * Un entorno completo para las pruebas de punta a punta y la compuerta: Postgres en un esquema propio (se borra al
- * terminar), focos sembrados, el negocio real, el registro real, el gobierno real y un modelo de ensayo sin red.
- * Necesita DATABASE_URL (en CI lo da un servicio de Postgres; en local, docker compose up -d).
+ * terminar), focos de calor sembrados, el negocio de la demo, el registro real, el gobierno real y el modelo de ensayo
+ * sin red. Necesita DATABASE_URL (en CI lo da un servicio de Postgres; en local, docker compose up -d).
  */
 import { randomBytes } from 'node:crypto';
 import { BaseLlm, type LlmRequest, type LlmResponse } from '@google/adk';
 import { crearAgente } from '../agente/agente.js';
+import type { Argumentos } from '../agente/contrato.js';
 import { crearGobierno } from '../agente/gobierno.js';
-import { ModeloFalso } from '../agente/modelo-falso.js';
+import { ModeloDeEnsayo } from '../agente/modelo-de-ensayo.js';
 import { crearRegistro } from '../agente/registro.js';
 import { aplicarEsquemas, conectar, ESQUEMAS } from '../base/postgres.js';
 import { crearContactos } from '../dominio/contactos.js';
+import { GUION } from '../dominio/ensayo.js';
 import { cargarDia } from '../dominio/focos.js';
 import { crearNegocio } from '../dominio/negocio.js';
+import { CONTRATO } from '../herramientas/index.js';
 
 export const HAY_BASE = process.env.DATABASE_URL ? false : 'sin DATABASE_URL: docker compose up -d';
 export const HOY = '2026-11-20';
@@ -34,10 +37,10 @@ const CSV = [
   fila('o1', 'Cercado', 'Oruro'),
 ].join('\n');
 
-/** El modelo falso, con un ajuste opcional sobre su texto final (para hacerlo mentir o afirmar de más). */
+/** El modelo de ensayo de la demo, con un ajuste opcional sobre su texto final (para hacerlo mentir o afirmar de más). */
 export class ModeloEnsayo extends BaseLlm {
   readonly pedidos: LlmRequest[] = [];
-  private readonly falso = new ModeloFalso();
+  private readonly falso = new ModeloDeEnsayo(GUION);
   ajuste: ((texto: string) => string) | null = null;
   constructor() {
     super({ model: 'ensayo' });
@@ -68,20 +71,21 @@ export async function armarEntorno(opciones: { diasMinimos?: number } = {}) {
 
   const contactos = crearContactos(base, randomBytes(32));
   const negocio = crearNegocio(base, contactos);
-  const registro = crearRegistro(base);
+  const registro = crearRegistro(base, CONTRATO.funciones);
   const modelo = new ModeloEnsayo();
-  const agente = crearAgente({ modelo, implementaciones: { consultar_focos: (c) => negocio.consultarFocos(c) }, hoy: () => HOY });
+  const agente = crearAgente({ modelo, contrato: CONTRATO, leer: (funcion, a) => negocio.leer(funcion, a), hoy: () => HOY });
   const avisos: { contactoId: number; texto: string }[] = [];
-  const difusiones: { datos: Record<string, unknown>; texto: string }[] = [];
+  const difusiones: { funcion: string; datos: Argumentos; texto: string }[] = [];
   const gobierno = crearGobierno({
     agente,
     negocio,
+    contrato: CONTRATO,
     registro,
     hoy: () => HOY,
     diasMinimos: opciones.diasMinimos ?? 0,
     avisarAContacto: async (contactoId, texto) => void avisos.push({ contactoId, texto }),
-    difundir: async (datos, texto) => {
-      difusiones.push({ datos, texto });
+    difundir: async (funcion, datos, texto) => {
+      difusiones.push({ funcion, datos, texto });
       return { destinatarios: 1, enviados: 1 };
     },
     registrar: () => {},

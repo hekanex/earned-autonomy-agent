@@ -18,7 +18,10 @@ export interface OpcionesConsola {
   registro: Pick<Registro, 'eventos' | 'bandeja' | 'turnos' | 'ponerPanico' | 'marcarReversible'>;
   /** Cómo unirse: el enlace de WhatsApp del QR y el texto que se muestra al lado. */
   union: () => Promise<{ enlace: string; texto: string } | null>;
-  redactarAlertas: () => Promise<number>;
+  /** Lo que la consola muestra del negocio: el subtítulo y el texto del botón de redactar (null: el negocio no difunde). */
+  negocio: { subtitulo: string; redactar: string | null };
+  /** Arma los borradores de difusión del negocio y los deja en la bandeja. */
+  redactar: (() => Promise<number>) | null;
   registrar: (l: string) => void;
 }
 
@@ -55,7 +58,7 @@ export function crearConsola(op: OpcionesConsola): Server {
       if (req.method === 'GET' && ruta === '/api/estado') {
         const union = await op.union().catch(() => null);
         const qr = union ? await QRCode.toString(union.enlace, { type: 'svg', margin: 1 }) : null;
-        return responder(res, 200, { ...(await op.gobierno.estado()), union: union ? { texto: union.texto, qr } : null });
+        return responder(res, 200, { ...(await op.gobierno.estado()), negocio: op.negocio, union: union ? { texto: union.texto, qr } : null });
       }
       if (req.method === 'GET' && ruta === '/api/bandeja') return responder(res, 200, await op.registro.bandeja('pendiente'));
       if (req.method === 'GET' && ruta === '/api/turnos') {
@@ -91,7 +94,10 @@ export function crearConsola(op: OpcionesConsola): Server {
         await op.registro.marcarReversible(nombre, cuerpo.marca === true);
         return responder(res, 200, { ok: true });
       }
-      if (ruta === '/api/alertas/redactar') return responder(res, 200, { borradores: await op.redactarAlertas() });
+      if (ruta === '/api/difusion/redactar') {
+        if (!op.redactar) return responder(res, 404, { error: 'este negocio no tiene difusión' });
+        return responder(res, 200, { borradores: await op.redactar() });
+      }
       return responder(res, 404, { error: 'no existe' });
     })().catch((e: unknown) => {
       op.registrar(`consola: ${e instanceof Error ? e.message : String(e)}`);

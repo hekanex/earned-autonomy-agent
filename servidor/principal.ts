@@ -1,90 +1,103 @@
-// Arranca el agente: la base, la carga de INPE, el webhook de PulseChat, el gobierno de cada turno y la consola.
+// Arranca el agente: la base, el negocio, el webhook de PulseChat, el gobierno de cada turno y la consola.
+// Es el único lugar que conecta el agente con un negocio: el contrato de `herramientas/` y la implementación de
+// `dominio/`. Para otro negocio se reemplazan esas dos carpetas y este archivo no cambia.
 //   npm start      (lee .env; ver .env.example)      Para que PulseChat llegue a esta máquina:  ngrok http 3000
 import { existsSync } from 'node:fs';
-import { crearAgente, hoyEnBolivia } from '../agente/agente.js';
+import { crearAgente, hoyEn } from '../agente/agente.js';
 import { crearGobierno } from '../agente/gobierno.js';
-import { ModeloFalso } from '../agente/modelo-falso.js';
+import { ModeloDeEnsayo } from '../agente/modelo-de-ensayo.js';
 import { crearRegistro } from '../agente/registro.js';
 import { aplicarEsquemas, conectar, ESQUEMAS } from '../base/postgres.js';
 import { registroEnBase } from '../canal/duplicados.js';
 import { crearClientePulseChat } from '../canal/pulsechat.js';
+import type { Dominio } from '../agente/contrato.js';
 import { crearServidorWebhook } from '../canal/servidor-webhook.js';
-import { crearContactos, leerClave } from '../dominio/contactos.js';
-import { cargarDia, fechasCargadas } from '../dominio/focos.js';
-import { ultimosDias } from '../dominio/inpe.js';
-import { crearNegocio } from '../dominio/negocio.js';
-import { crearAlertas } from './alertas.js';
+import { crearDominio } from '../dominio/index.js';
+import { CONTRATO } from '../herramientas/index.js';
 import { crearAtencion, enmascarar } from './atender.js';
 import { leerConfiguracion, type Configuracion } from './configuracion.js';
 import { crearConsola } from './consola.js';
+import { crearDifusion } from './difusion.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
 const registrar = (l: string): void =>
-  console.log(`${new Date().toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hourCycle: 'h23' })}  ${l}`);
+  console.log(`${new Date().toLocaleTimeString('es-BO', { timeZone: CONTRATO.reloj.zona, hourCycle: 'h23' })}  ${l}`);
 
 let cfg: Configuracion;
-let claveTelefonos: Buffer;
 try {
   cfg = leerConfiguracion(process.env);
-  claveTelefonos = leerClave(cfg.claveTelefonos);
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);
 }
 
 const base = conectar(cfg.baseDeDatos);
+let dominio: Dominio;
+try {
+  dominio = crearDominio({ base, claveTelefonos: cfg.claveTelefonos, registrar: (l) => registrar(enmascarar(l)) });
+} catch (e) {
+  console.error(e instanceof Error ? e.message : e);
+  process.exit(1);
+}
 await aplicarEsquemas(base, ESQUEMAS);
 
 const linea = cfg.pulsechat.linea;
 const pulsechat = crearClientePulseChat({ clave: cfg.pulsechat.clave, base: cfg.pulsechat.api });
-const contactos = crearContactos(base, claveTelefonos);
-const negocio = crearNegocio(base, contactos);
-const registro = crearRegistro(base);
-const alertas = crearAlertas({ base, contactos, registro, pulsechat, linea, registrar });
-const agente = crearAgente({
-  modelo: cfg.modelo === 'falso' ? new ModeloFalso() : cfg.modelo,
-  implementaciones: { consultar_focos: (c) => negocio.consultarFocos(c) },
-});
+const { negocio } = dominio;
+const registro = crearRegistro(base, CONTRATO.funciones);
+const difusion = dominio.difusion ? crearDifusion({ difusion: dominio.difusion, registro, pulsechat, linea, registrar }) : null;
+
+let modelo: string | ModeloDeEnsayo = cfg.modelo;
+if (cfg.modelo === 'falso') {
+  if (!dominio.ensayo) {
+    console.error('GEMINI_MODEL=falso necesita el guion de ensayo del negocio (dominio/index.ts).');
+    process.exit(1);
+  }
+  modelo = new ModeloDeEnsayo(dominio.ensayo);
+}
+const hoy = (): string => hoyEn(CONTRATO.reloj.zona);
+const agente = crearAgente({ modelo, contrato: CONTRATO, leer: (funcion, argumentos) => negocio.leer(funcion, argumentos), hoy });
 const gobierno = crearGobierno({
   agente,
   negocio,
+  contrato: CONTRATO,
   registro,
-  hoy: hoyEnBolivia,
+  hoy,
   diasMinimos: cfg.diasMinimos,
   avisarAContacto: async (id, texto) => {
-    const telefono = await contactos.telefono(id);
+    const telefono = await negocio.contactos.telefono(id);
     if (telefono) await pulsechat.enviar(linea, telefono, { type: 'text', text: texto });
   },
-  difundir: (datos, texto) => alertas.difundir(datos, texto),
+  difundir: (funcion, datos, texto) =>
+    difusion ? difusion.difundir(funcion, datos, texto) : Promise.reject(new Error('este negocio no tiene difusión')),
   registrar,
 });
 
-// INPE: los últimos 3 días al arrancar; después, cada hora, hoy y ayer (el archivo del día crece durante el día). Con
-// cada carga nueva se arman los borradores de alerta para los suscriptores (F-4).
-async function cargarInpe(dias: number): Promise<void> {
-  let hubo = false;
-  for (const fecha of ultimosDias(dias)) {
-    try {
-      const r = await cargarDia(base, fecha);
-      if (r.estado === 'cargada') {
-        hubo = true;
-        registrar(`INPE ${fecha}: ${r.filas} detecciones en Bolivia`);
-      }
-      if (r.estado === 'sin_archivo') registrar(`INPE ${fecha}: todavía no publicado`);
-    } catch (e) {
-      registrar(`INPE ${fecha}: no se pudo cargar (${enmascarar(e instanceof Error ? e.message : String(e))})`);
-    }
-  }
-  if (hubo) await alertas.redactar().catch((e: unknown) => registrar(`alertas: ${enmascarar(String(e))}`));
+// Los datos del negocio: al arrancar y cada tanto. Si entró algo nuevo, se arman los borradores de difusión.
+async function actualizar(alArrancar: boolean): Promise<void> {
+  if (!dominio.actualizar) return;
+  const hubo = await dominio.actualizar.correr(alArrancar).catch((e: unknown) => {
+    registrar(`datos del negocio: ${enmascarar(e instanceof Error ? e.message : String(e))}`);
+    return false;
+  });
+  if (hubo && difusion) await difusion.redactar().catch((e: unknown) => registrar(`difusión: ${enmascarar(String(e))}`));
 }
-void cargarInpe(3).then(async () => registrar(`días cargados: ${(await fechasCargadas(base)).slice(0, 5).join(', ') || 'ninguno'}`));
-setInterval(() => void cargarInpe(2), 60 * 60 * 1000).unref();
+void actualizar(true);
+if (dominio.actualizar) setInterval(() => void actualizar(false), dominio.actualizar.cadaMs).unref();
 
 const webhook = crearServidorWebhook({
   secreto: cfg.pulsechat.secreto,
   registrar,
-  alRecibir: crearAtencion({ linea, gobierno, contactos: negocio.contactos, pulsechat, procesados: registroEnBase(base), registrar }),
+  alRecibir: crearAtencion({
+    linea,
+    gobierno,
+    contactos: negocio.contactos,
+    textos: CONTRATO.textos,
+    pulsechat,
+    procesados: registroEnBase(base),
+    registrar,
+  }),
 });
 const nombreLinea = linea === 'sandbox' ? 'sandbox' : `instancia ${linea.slice(0, 8)}`;
 webhook.listen(cfg.puerto, () => {
@@ -113,7 +126,8 @@ const consola = crearConsola({
   gobierno,
   registro,
   union: async () => union,
-  redactarAlertas: () => alertas.redactar(),
+  negocio: { subtitulo: CONTRATO.consola.subtitulo, redactar: difusion ? (CONTRATO.consola.redactar ?? 'Redactar borradores') : null },
+  redactar: difusion ? () => difusion.redactar() : null,
   registrar,
 });
 consola.listen(cfg.consola.puerto, cfg.consola.host, () =>

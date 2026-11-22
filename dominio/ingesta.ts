@@ -3,8 +3,8 @@
 // Usa DATABASE_URL (.env). Fuente: INPE — Programa Queimadas. Demostración: no es una alerta oficial.
 import { existsSync } from 'node:fs';
 import { aplicarEsquemas, conectar, ESQUEMAS } from '../base/postgres.js';
-import { cargarDia, consultarFocos } from '../dominio/focos.js';
-import { ultimosDias } from '../dominio/inpe.js';
+import { cargarDia, consultarFocos } from './focos.js';
+import { ultimosDias } from './inpe.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 if (!process.env.DATABASE_URL) {

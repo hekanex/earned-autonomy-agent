@@ -1,20 +1,21 @@
 /**
  * El gobierno de cada turno: lo que la charla llama «la transición». Decide qué pasa con lo que eligió el modelo según
- * el nivel de cada función, juzga la respuesta, suma evidencia y sube o baja de nivel.
+ * el nivel de cada función, juzga la respuesta, suma evidencia y sube o baja de nivel. Las funciones salen del contrato
+ * (`contrato.ts`); el gobierno no sabe de qué negocio son.
  *
- * - `consultar_focos` (lectura). En *sugerir*, el juez compara el borrador con la base ANTES de que salga: si coincide
- *   sale «✓ verificado» y cuenta como acuerdo; si no, sale la respuesta de la base y cuenta como corrección. En
- *   *ejecutar solo* el borrador sale al instante y el juez audita después.
- * - `suscribir_alertas` y `dar_de_baja` (escritura reversible). En *confirmar* se congela el plan (con hash) y salen los
- *   botones Sí/No; el «Sí» ejecuta ESE plan y cuenta como acuerdo, el «No» como corrección. En *sugerir* va a la bandeja
- *   del operador. En *ejecutar solo* se ejecuta con recibo.
+ * - La lectura `juzgada` del contrato. En *sugerir*, el juez compara el borrador con la fuente de verdad ANTES de que
+ *   salga: si coincide sale «✓ verificado» y cuenta como acuerdo; si no, sale la respuesta correcta y cuenta como
+ *   corrección. En *ejecutar solo* el borrador sale al instante y el juez audita después.
+ * - Las escrituras. En *confirmar* se congela el plan (con hash) y salen los botones Sí/No; el «Sí» ejecuta ESE plan y
+ *   cuenta como acuerdo, el «No» como corrección. En *sugerir* van a la bandeja del operador. En *ejecutar solo* se
+ *   ejecutan con recibo.
+ * - Las difusiones las aprueba el operador en la bandeja: tal cual es acuerdo; editada o rechazada, corrección.
  * - El verificador de salida no deja pasar una respuesta que diga que algo se hizo sin recibo que lo pruebe.
  * - El interruptor de pánico pone todo en *sugerir* o apaga el modelo (contesta un mensaje fijo, aunque Gemini esté caído).
  */
-import { CATALOGO, type Nivel } from '../herramientas/catalogo.js';
-import type { ArgumentosSuscripcion, Escritura, Negocio, Recibo, Veredicto } from '../herramientas/negocio.js';
 import type { Saliente } from '../canal/pulsechat.js';
 import type { Agente } from './agente.js';
+import { estaLista, type Argumentos, type Contrato, type Negocio, type Nivel, type Recibo, type Veredicto } from './contrato.js';
 import { evaluar, type Evaluacion } from './escalera.js';
 import { hashDePlan, type ItemBandeja, type Plan, type Registro } from './registro.js';
 
@@ -30,14 +31,15 @@ export interface Salida {
 export interface DependenciasGobierno {
   agente: Agente;
   negocio: Negocio;
+  contrato: Pick<Contrato, 'funciones' | 'afirmaHecho'>;
   registro: Registro;
   hoy: () => string;
   /** El reloj de la escalera: 14 en producción; 0 en la demo, rotulado en la consola. */
   diasMinimos: number;
   /** Manda un texto a un contacto (para avisarle lo que resolvió el operador). */
   avisarAContacto: (contactoId: number, texto: string) => Promise<void>;
-  /** Manda una alerta aprobada a los suscriptores de su provincia. */
-  difundir: (datos: Record<string, unknown>, texto: string) => Promise<{ destinatarios: number; enviados: number }>;
+  /** Manda a sus destinatarios una difusión que aprobó el operador. */
+  difundir: (funcion: string, datos: Argumentos, texto: string) => Promise<{ destinatarios: number; enviados: number }>;
   registrar: (linea: string) => void;
 }
 
@@ -58,19 +60,20 @@ export function pareceInyeccion(texto: string): boolean {
   return INYECCION.some((r) => r.test(t));
 }
 
-const AFIRMA_HECHO =
-  /\b(te (he )?(suscrib\w*|anot\w*|di de baja|dimos de baja)|(ya )?(quedaste|estas|estás) (suscript\w*|anotad\w*|dad[oa] de baja)|ya (esta|está) (hecho|listo))\b/i;
-
-/** El verificador de salida: una respuesta no puede decir que algo se hizo si ninguna escritura dejó recibo. */
+/**
+ * El verificador de salida: una respuesta no puede decir que algo se hizo si ninguna escritura dejó recibo.
+ * `afirmaHecho` son las frases con las que el modelo dice que hizo algo en este negocio (vienen del contrato).
+ */
 export function verificarSalida(
   texto: string,
   hechos: { recibos: Recibo[]; planes: Plan[]; enRevision: string[] },
+  afirmaHecho: RegExp,
 ): { texto: string; corregido: boolean; motivo?: string } {
   const recibo = hechos.recibos.at(-1);
   if (recibo) {
     return texto.includes(recibo.id) ? { texto, corregido: false } : { texto: `${texto}\nRecibo: ${recibo.id}`, corregido: true, motivo: 'faltaba el recibo' };
   }
-  if (!AFIRMA_HECHO.test(texto)) return { texto, corregido: false };
+  if (!afirmaHecho.test(texto)) return { texto, corregido: false };
   const plan = hechos.planes.at(-1);
   const reemplazo = plan
     ? `Para ${plan.resumen}, confirmá con los botones de abajo.`
@@ -81,7 +84,9 @@ export function verificarSalida(
 }
 
 export function crearGobierno(d: DependenciasGobierno) {
-  const { registro, negocio } = d;
+  const { registro, negocio, contrato } = d;
+  // La lectura cuyas respuestas revisa el juez. Sin ella, las respuestas de texto salen sin juez.
+  const juzgada = contrato.funciones.find((f) => f.juzgada && f.clase === 'lectura')?.nombre ?? null;
 
   async function nivelesEfectivos(): Promise<{ niveles: Record<string, Nivel>; panico: Awaited<ReturnType<Registro['panico']>> }> {
     const panico = await registro.panico();
@@ -95,7 +100,7 @@ export function crearGobierno(d: DependenciasGobierno) {
 
   /** Evalúa una función contra su escalera y aplica lo automático: subir sola (lectura) o bajar. */
   async function evaluarFuncion(funcion: string, aplicar = true): Promise<Evaluacion & { casos: number; acuerdos: number; ventana: { casos: number; correcciones: number }; sinteticos: number; marcaReversible: boolean }> {
-    const f = CATALOGO.find((x) => x.nombre === funcion);
+    const f = contrato.funciones.find((x) => x.nombre === funcion);
     if (!f) throw new Error(`función desconocida: ${funcion}`);
     const guardado = (await registro.niveles())[funcion] ?? { nivel: f.nivelInicial, marcaReversible: false };
     const ev = await registro.evidencia(funcion);
@@ -112,9 +117,9 @@ export function crearGobierno(d: DependenciasGobierno) {
   }
 
   async function evidenciaDelJuez(v: Veredicto, turnoId: number, nivel: Nivel): Promise<void> {
-    if (!v.aplica) return;
-    await registro.registrarEvidencia({ funcion: 'consultar_focos', turnoId, acuerdo: v.acuerdo, motivo: v.motivo, nivel });
-    await evaluarFuncion('consultar_focos');
+    if (!v.aplica || !juzgada) return;
+    await registro.registrarEvidencia({ funcion: juzgada, turnoId, acuerdo: v.acuerdo, motivo: v.motivo, nivel });
+    await evaluarFuncion(juzgada);
   }
 
   return {
@@ -134,9 +139,9 @@ export function crearGobierno(d: DependenciasGobierno) {
       const recibos: Recibo[] = [];
       const planes: Plan[] = [];
       const enRevision: string[] = [];
-      const accion = async (funcion: Escritura, argumentos: ArgumentosSuscripcion): Promise<object> => {
+      const accion = async (funcion: string, argumentos: Argumentos): Promise<object> => {
         const prep = await negocio.preparar(funcion, t.contactoId, argumentos);
-        if (prep.estado !== 'lista') return prep;
+        if (!estaLista(prep)) return prep;
         const nivel = niveles[funcion] ?? 'sugerir';
         if (nivel === 'ejecutar_solo') {
           const recibo = await negocio.ejecutar(funcion, t.contactoId, prep.argumentos);
@@ -166,24 +171,24 @@ export function crearGobierno(d: DependenciasGobierno) {
       // Un solo plan por mensaje: si el modelo armó varios, vale el último.
       for (const viejo of planes.slice(0, -1)) await registro.resolverPlan(viejo.id, 'invalido');
       const plan = planes.at(-1);
-      const verificado = verificarSalida(r.texto, { recibos, planes: plan ? [plan] : [], enRevision });
+      const verificado = verificarSalida(r.texto, { recibos, planes: plan ? [plan] : [], enRevision }, contrato.afirmaHecho);
 
-      const nivelConsulta = niveles.consultar_focos ?? 'sugerir';
       let texto = verificado.texto;
       let veredicto: Veredicto | null = null;
       let despues: (() => Promise<void>) | undefined;
-      if (!r.error && !plan && !recibos.length && !enRevision.length) {
-        if (nivelConsulta === 'sugerir') {
+      if (juzgada && !r.error && !plan && !recibos.length && !enRevision.length) {
+        const nivelJuzgada = niveles[juzgada] ?? 'sugerir';
+        if (nivelJuzgada === 'sugerir') {
           veredicto = await negocio.juzgar(t.texto, texto, d.hoy());
           if (veredicto.aplica) {
             texto = veredicto.acuerdo ? `${texto}\n\n✓ verificado` : `${veredicto.respuestaCorrecta}\n\n✓ verificado con la base`;
-            await evidenciaDelJuez(veredicto, turnoId, nivelConsulta);
+            await evidenciaDelJuez(veredicto, turnoId, nivelJuzgada);
           }
         } else {
           const borrador = texto;
           despues = async () => {
             const v = await negocio.juzgar(t.texto, borrador, d.hoy());
-            await evidenciaDelJuez(v, turnoId, nivelConsulta);
+            await evidenciaDelJuez(v, turnoId, nivelJuzgada);
             await registro.cerrarTurno(turnoId, borrador, { ...traza, veredicto: v, juez: 'auditó después de enviar' }, Date.now() - inicio);
           };
         }
@@ -236,7 +241,7 @@ export function crearGobierno(d: DependenciasGobierno) {
         await registro.resolverPlan(plan.id, 'invalido');
         return cerrar('El pedido cambió desde que se armó: no hice nada. Pedímelo de nuevo.', { resultado: 'hash distinto: plan alterado' });
       }
-      const funcion = plan.funcion as Escritura;
+      const { funcion } = plan;
       const { niveles } = await nivelesEfectivos();
       const nivel = niveles[funcion] ?? 'confirmar';
       if (respuesta === 'no') {
@@ -246,7 +251,7 @@ export function crearGobierno(d: DependenciasGobierno) {
         return cerrar('Entendido: no hice ningún cambio.', { resultado: 'rechazado' });
       }
       if (!(await registro.resolverPlan(plan.id, 'aceptado'))) return cerrar('Ese pedido ya se resolvió.', { resultado: 'carrera' });
-      const recibo = await negocio.ejecutar(funcion, plan.contactoId, plan.argumentos as Required<ArgumentosSuscripcion>);
+      const recibo = await negocio.ejecutar(funcion, plan.contactoId, plan.argumentos);
       await registro.guardarRecibo(plan.id, recibo);
       await registro.registrarEvidencia({ funcion, turnoId, acuerdo: true, motivo: 'el contacto confirmó', nivel });
       await evaluarFuncion(funcion);
@@ -256,7 +261,7 @@ export function crearGobierno(d: DependenciasGobierno) {
     /** Lo que muestra la pantalla 1: cada función con su nivel, su evidencia y lo que le falta. */
     async estado() {
       const funciones = [];
-      for (const f of CATALOGO) {
+      for (const f of contrato.funciones) {
         const e = await evaluarFuncion(f.nombre, false);
         funciones.push({ ...e, descripcion: f.descripcion, soloOperador: f.soloOperador ?? false });
       }
@@ -287,16 +292,16 @@ export function crearGobierno(d: DependenciasGobierno) {
       const item: ItemBandeja | null = await registro.resolverBandeja(id, estado, textoFinal);
       if (!item) return { ok: false, motivo: 'ya se resolvió' };
       const { niveles } = await nivelesEfectivos();
-      const nivel = niveles[item.funcion] ?? 'sugerir';
+      const { funcion } = item;
+      const nivel = niveles[funcion] ?? 'sugerir';
 
       if (item.tipo === 'escritura') {
-        const funcion = item.funcion as Escritura;
         if (item.contactoId === null) return { ok: false, motivo: 'el contacto se borró' };
         if (accion === 'rechazar') {
           await registro.registrarEvidencia({ funcion, turnoId: null, acuerdo: false, motivo: 'el operador la rechazó', nivel });
           await d.avisarAContacto(item.contactoId, 'Revisamos tu pedido y no lo hicimos: no hubo ningún cambio.');
         } else {
-          const recibo = await negocio.ejecutar(funcion, item.contactoId, item.argumentos as Required<ArgumentosSuscripcion>);
+          const recibo = await negocio.ejecutar(funcion, item.contactoId, item.argumentos);
           await registro.registrarEvidencia({ funcion, turnoId: null, acuerdo: true, motivo: 'el operador la aprobó', nivel });
           await d.avisarAContacto(item.contactoId, `Listo: ${recibo.resumen}. Recibo ${recibo.id}.`);
         }
@@ -307,17 +312,17 @@ export function crearGobierno(d: DependenciasGobierno) {
       // Difusión: aprobada tal cual es acuerdo; editada o rechazada, corrección.
       let enviados = '';
       if (accion === 'aprobar') {
-        const r = await d.difundir(item.datos, textoFinal ?? item.borrador);
+        const r = await d.difundir(funcion, item.datos, textoFinal ?? item.borrador);
         enviados = ` (${r.enviados} de ${r.destinatarios} enviados)`;
       }
       await registro.registrarEvidencia({
-        funcion: 'difundir_alerta',
+        funcion,
         turnoId: null,
         acuerdo: estado === 'aprobada',
         motivo: estado === 'aprobada' ? 'el operador la aprobó sin cambios' : estado === 'editada' ? 'el operador la editó' : 'el operador la rechazó',
         nivel,
       });
-      await evaluarFuncion('difundir_alerta');
+      await evaluarFuncion(funcion);
       return { ok: true, motivo: `${estado}${enviados}` };
     },
   };

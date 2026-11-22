@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Base } from '../base/postgres.js';
-import { CATALOGO, type Nivel } from '../herramientas/catalogo.js';
+import type { FuncionDelNegocio, Nivel } from './contrato.js';
 import type { Evidencia } from './escalera.js';
 
 export type Panico = 'normal' | 'sugerir' | 'apagado';
@@ -46,7 +46,8 @@ export function hashDePlan(funcion: string, argumentos: Record<string, unknown>,
   return createHash('sha256').update(JSON.stringify({ funcion, argumentos: ordenados, contactoId })).digest('hex');
 }
 
-export function crearRegistro(base: Base) {
+/** `funciones`: las del contrato (sin fila en `niveles`, rige el nivel inicial de cada una). */
+export function crearRegistro(base: Base, funciones: readonly FuncionDelNegocio[] = []) {
   const eventos = new EventEmitter();
   eventos.setMaxListeners(100);
   const avisar = (e: Evento): void => void eventos.emit('evento', e);
@@ -67,12 +68,12 @@ export function crearRegistro(base: Base) {
       avisar({ tipo: 'panico', modo });
     },
 
-    /** El nivel vigente y la marca de reversible de cada función del catálogo. */
+    /** El nivel vigente y la marca de reversible de cada función del contrato. */
     async niveles(): Promise<Record<string, { nivel: Nivel; marcaReversible: boolean }>> {
       const { rows } = await base.query<{ funcion: string; nivel: Nivel; marca_reversible: boolean }>('SELECT * FROM niveles');
       const guardados = new Map(rows.map((r) => [r.funcion, r]));
       return Object.fromEntries(
-        CATALOGO.map((f) => {
+        funciones.map((f) => {
           const g = guardados.get(f.nombre);
           return [f.nombre, { nivel: g?.nivel ?? f.nivelInicial, marcaReversible: g?.marca_reversible ?? false }];
         }),
@@ -84,7 +85,7 @@ export function crearRegistro(base: Base) {
      */
     async cambiarNivel(funcion: string, de: Nivel, a: Nivel, motivo: string, quien: string): Promise<boolean> {
       if (de === a) return false;
-      const inicial = CATALOGO.find((f) => f.nombre === funcion)?.nivelInicial ?? 'sugerir';
+      const inicial = funciones.find((f) => f.nombre === funcion)?.nivelInicial ?? 'sugerir';
       const cliente = await base.connect();
       try {
         await cliente.query('BEGIN');

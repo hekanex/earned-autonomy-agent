@@ -9,6 +9,7 @@
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { parseArgs } from 'node:util';
+import { CONTRATO } from '../herramientas/index.js';
 
 const { values } = parseArgs({
   options: {
@@ -22,7 +23,8 @@ const { values } = parseArgs({
 });
 const N = Number(values.conversaciones);
 const M = Number(values.mensajes);
-const PREGUNTAS = ['¿Cuántos focos de calor hay en Chiquitos?', '¿Y en el Beni?', '¿Cuántos focos de calor hay en Velasco?', '¿Dónde hay más focos de calor?'];
+// Las preguntas de ejemplo del negocio (`ejemplos` del contrato).
+const PREGUNTAS = CONTRATO.ejemplos;
 
 const enviadoEn = new Map<string, number>(); // teléfono → cuándo se mandó su último mensaje
 const respuestas = new Map<string, number>(); // teléfono → respuestas recibidas

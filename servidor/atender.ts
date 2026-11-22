@@ -1,20 +1,16 @@
 /**
  * Qué hace el agente con cada entrega del webhook: atiende solo los mensajes de SU línea, una sola vez cada uno, y
  * responde por la misma línea. El primer mensaje de cada persona lleva el aviso de privacidad, y «borrar mis datos»
- * borra su teléfono y sus suscripciones (T-15). En el registro no quedan teléfonos ni textos.
+ * borra su teléfono y lo que cuelga de él (T-15). En el registro no quedan teléfonos ni textos. Los textos fijos son
+ * del negocio (`Contrato['textos']`).
  */
 import { createHash } from 'node:crypto';
+import type { Contrato, Negocio } from '../agente/contrato.js';
 import type { Gobierno, Salida } from '../agente/gobierno.js';
 import type { RegistroDeMensajes } from '../canal/duplicados.js';
 import { leerEntrante, type Sobre } from '../canal/eventos.js';
 import type { ClientePulseChat, Saliente } from '../canal/pulsechat.js';
-import type { Negocio } from '../herramientas/negocio.js';
 
-export const SOLO_TEXTO = 'Por ahora solo leo texto. Preguntame por focos de calor en un departamento o una provincia de Bolivia.';
-export const AVISO =
-  'Hola 👋 Soy un asistente de demostración del DevFest Santa Cruz 2026: respondo sobre focos de calor en Bolivia con datos abiertos de INPE. ' +
-  'Guardamos tu número solo para esta demostración y lo borramos después del evento; escribí «borrar mis datos» cuando quieras.';
-export const BORRADO = 'Listo: borramos tu número y tus suscripciones.';
 const PIDE_BORRAR = /^\s*borr(ar|á|a) mis datos\s*[.!]?\s*$/i;
 
 export interface Dependencias {
@@ -22,6 +18,7 @@ export interface Dependencias {
   linea: string;
   gobierno: Pick<Gobierno, 'atender' | 'tocar'>;
   contactos: Negocio['contactos'];
+  textos: Pick<Contrato['textos'], 'aviso' | 'soloTexto' | 'borrado'>;
   pulsechat: ClientePulseChat;
   procesados: RegistroDeMensajes;
   registrar: (linea: string) => void;
@@ -51,17 +48,17 @@ export function crearAtencion(d: Dependencias): (sobre: Sobre) => Promise<void> 
 
     if (e.tipo === 'texto' && PIDE_BORRAR.test(e.texto)) {
       await d.contactos.borrar(contacto.id);
-      await enviar({ type: 'text', text: BORRADO });
+      await enviar({ type: 'text', text: d.textos.borrado });
       d.registrar(`conv ${conversacion.slice(0, 8)}: borró sus datos`);
       return;
     }
 
     let salida: Salida | null = null;
     if (e.tipo === 'toque' && e.toque) salida = await d.gobierno.tocar({ contactoId: contacto.id, conversacion, botonId: e.toque.id });
-    if (!salida && e.tipo === 'otro') salida = { mensaje: { type: 'text', text: SOLO_TEXTO } };
+    if (!salida && e.tipo === 'otro') salida = { mensaje: { type: 'text', text: d.textos.soloTexto } };
     if (!salida) salida = await d.gobierno.atender({ contactoId: contacto.id, conversacion, texto: e.texto });
 
-    const mensaje: Saliente = contacto.nuevo ? { ...salida.mensaje, text: `${AVISO}\n\n${salida.mensaje.text}` } : salida.mensaje;
+    const mensaje: Saliente = contacto.nuevo ? { ...salida.mensaje, text: `${d.textos.aviso}\n\n${salida.mensaje.text}` } : salida.mensaje;
     const enviado = await enviar(mensaje);
     const segundos = ((Date.now() - inicio) / 1000).toFixed(1);
     d.registrar(`conv ${conversacion.slice(0, 8)} ${e.tipo}: ${mensaje.type} → respondido en ${segundos} s (delivery ${enviado.deliveryId ?? '?'})`);

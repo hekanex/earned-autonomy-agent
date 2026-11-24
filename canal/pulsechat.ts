@@ -8,13 +8,29 @@ export const API_PULSECHAT = 'https://api-pulsechat.hekanex.com/v1';
 export const MAXIMO_TEXTO = 4000;
 export const MAXIMO_INTERACTIVO = 1000;
 export const MAXIMO_CTA_TEXTO = 20;
+export const MAXIMO_TITULO_FILA = 24;
+export const MAXIMO_DESC_FILA = 72;
+export const MAXIMO_FILAS_LISTA = 10;
+
+export interface FilaDeLista {
+  id: string;
+  title: string;
+  description?: string;
+}
+
+export interface SeccionDeLista {
+  title: string;
+  rows: FilaDeLista[];
+}
 
 export type Saliente =
   | { type: 'text'; text: string }
   /** De 1 a 3 botones. El `id` vuelve en el toque (`interactive.id`). */
   | { type: 'buttons'; text: string; buttons: { id: string; text: string }[] }
   /** Botón de enlace externo de Meta (`cta_url`): abre `url` en el navegador sin pegar enlaces largos en el texto. */
-  | { type: 'cta_url'; text: string; cta_text: string; url: string };
+  | { type: 'cta_url'; text: string; cta_text: string; url: string }
+  /** Menú desplegable nativo de WhatsApp (`list`): hasta 10 filas; el `id` elegido vuelve como `toque`. */
+  | { type: 'list'; text: string; button_text: string; button?: string; sections: SeccionDeLista[] };
 
 export interface ClientePulseChat {
   enviar(linea: string, destino: string, mensaje: Saliente, claveIdempotencia?: string): Promise<{ deliveryId: string | null }>;
@@ -56,7 +72,9 @@ export function crearClientePulseChat(op: { clave: string; base?: string; fetch?
       const m: Saliente =
         mensaje.type === 'cta_url'
           ? { ...mensaje, text: texto, cta_text: mensaje.cta_text.slice(0, MAXIMO_CTA_TEXTO) }
-          : { ...mensaje, text: texto };
+          : mensaje.type === 'list'
+            ? normalizarLista({ ...mensaje, text: texto })
+            : { ...mensaje, text: texto };
       const r = (await pedir('POST', ruta, { to: destino, ...m }, claveIdempotencia ? { 'idempotency-key': claveIdempotencia } : {})) as {
         delivery_id?: unknown;
       } | null;
@@ -70,7 +88,26 @@ export function crearClientePulseChat(op: { clave: string; base?: string; fetch?
   };
 }
 
-/** El contrato de errores de la API pública es `{ error: { code, message } }`. */
+function normalizarLista(m: Extract<Saliente, { type: 'list' }>): Extract<Saliente, { type: 'list' }> {
+  const boton = (m.button_text || m.button || 'Ver opciones').slice(0, MAXIMO_CTA_TEXTO);
+  let restantes = MAXIMO_FILAS_LISTA;
+  const sections: SeccionDeLista[] = [];
+  for (const s of m.sections) {
+    if (restantes <= 0) break;
+    const rows = s.rows.slice(0, restantes).map((r) => ({
+      id: r.id.slice(0, 200),
+      title: r.title.slice(0, MAXIMO_TITULO_FILA),
+      ...(r.description ? { description: r.description.slice(0, MAXIMO_DESC_FILA) } : {}),
+    }));
+    if (rows.length > 0) {
+      sections.push({ title: s.title.slice(0, MAXIMO_TITULO_FILA), rows });
+      restantes -= rows.length;
+    }
+  }
+  return { type: 'list', text: m.text, button_text: boton, button: boton, sections };
+}
+
+/** El contrato de errores de la API pública es `{ error: { code, message } }`. */ */
 function codigoDeError(json: unknown): string {
   const e = (json as { error?: unknown } | null)?.error;
   if (typeof e === 'string') return e;

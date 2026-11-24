@@ -99,6 +99,20 @@ test('envíos: el sandbox va a /sandbox/messages y una línea a /instances/:id/m
     cta_text: 'Ver propiedad en la ',
     url: 'https://ejemplo.bo/1',
   });
+  await c.enviar('sandbox', '59170000000', {
+    type: 'list',
+    text: 'Elegí una opción',
+    button_text: 'Explorar propiedades disponibles',
+    sections: [{ title: 'Propiedades destacadas en venta', rows: [{ id: 'item:1', title: '00288 · $us 380.000 Queru Queru', description: 'Casa en Queru Queru' }] }],
+  });
+  assert.deepEqual(JSON.parse(String(pedidos[3]?.init.body)), {
+    to: '59170000000',
+    type: 'list',
+    text: 'Elegí una opción',
+    button_text: 'Explorar propiedades',
+    button: 'Explorar propiedades',
+    sections: [{ title: 'Propiedades destacadas e', rows: [{ id: 'item:1', title: '00288 · $us 380.000 Quer', description: 'Casa en Queru Queru' }] }],
+  });
 });
 
 test('envíos: un error trae el status y el código, nunca el cuerpo; un texto largo se corta antes del límite de WhatsApp', async () => {

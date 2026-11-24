@@ -20,6 +20,7 @@ import {
   type Argumentos,
   type Contrato,
   type EnlaceExterno,
+  type ListaInteractiva,
   type Negocio,
   type Nivel,
   type Recibo,
@@ -203,15 +204,30 @@ export function crearGobierno(d: DependenciasGobierno) {
         }
       }
 
+      const lista =
+        veredicto?.aplica && !veredicto.acuerdo
+          ? (veredicto.lista ?? listaDeLlamadas(r.llamadas))
+          : listaDeLlamadas(r.llamadas);
       const enlace =
         veredicto?.aplica && !veredicto.acuerdo
           ? (veredicto.enlace ?? enlaceDeLlamadas(r.llamadas))
           : enlaceDeLlamadas(r.llamadas);
       const mensaje: Saliente = plan
         ? { type: 'buttons', text: texto, buttons: [{ id: `plan:${plan.id}:si`, text: 'Sí' }, { id: `plan:${plan.id}:no`, text: 'No' }] }
-        : enlace && /^https?:\/\//i.test(enlace.url) && texto.length <= 950
-          ? { type: 'cta_url', text: texto, cta_text: enlace.boton, url: enlace.url }
-          : { type: 'text', text: texto };
+        : lista && texto.length <= 950
+          ? {
+              type: 'list',
+              text: texto,
+              button_text: lista.boton,
+              button: lista.boton,
+              sections: lista.secciones.map((s) => ({
+                title: s.titulo,
+                rows: s.filas.map((f) => ({ id: f.id, title: f.titulo, ...(f.descripcion ? { description: f.descripcion } : {}) })),
+              })),
+            }
+          : enlace && /^https?:\/\//i.test(enlace.url) && texto.length <= 950
+            ? { type: 'cta_url', text: texto, cta_text: enlace.boton, url: enlace.url }
+            : { type: 'text', text: texto };
       const traza = {
         panico,
         niveles,
@@ -231,10 +247,24 @@ export function crearGobierno(d: DependenciasGobierno) {
       return { mensaje, ...(despues ? { despues } : {}) };
     },
 
-    /** El toque de un botón Sí/No de un plan congelado. `null` si el toque no es de un plan. */
+    /** El toque de un botón Sí/No de un plan congelado o de una fila de `ListaInteractiva`. `null` si no aplica. */
     async tocar(t: { contactoId: number; conversacion: string; botonId: string }): Promise<Salida | null> {
       const m = /^plan:([0-9a-f-]{36}):(si|no)$/.exec(t.botonId);
-      if (!m) return null;
+      if (!m) {
+        if (!negocio.seleccionar) return null;
+        if ((await registro.panico()) === 'apagado') return { mensaje: { type: 'text', text: APAGADO } };
+        const sel = await negocio.seleccionar(t.botonId);
+        if (!sel) return null;
+        const inicioSel = Date.now();
+        const turnoSel = await registro.abrirTurno(t.conversacion, `[selección: ${t.botonId}]`);
+        d.agente.anotar?.(t.conversacion, sel.notaParaElModelo ?? sel.texto);
+        const mensajeSel: Saliente =
+          sel.enlace && /^https?:\/\//i.test(sel.enlace.url) && sel.texto.length <= 950
+            ? { type: 'cta_url', text: sel.texto, cta_text: sel.enlace.boton, url: sel.enlace.url }
+            : { type: 'text', text: sel.texto };
+        await registro.cerrarTurno(turnoSel, sel.texto, { seleccion: t.botonId, enlace: sel.enlace ?? null }, Date.now() - inicioSel);
+        return { mensaje: mensajeSel };
+      }
       const [, planId = '', respuesta] = m;
       const inicio = Date.now();
       const turnoId = await registro.abrirTurno(t.conversacion, `[toque: ${respuesta === 'si' ? 'Sí' : 'No'}]`);
@@ -346,6 +376,16 @@ export function crearGobierno(d: DependenciasGobierno) {
       return { ok: true, motivo: `${estado}${enviados}` };
     },
   };
+}
+
+function listaDeLlamadas(llamadas: readonly { resultado: unknown }[]): ListaInteractiva | null {
+  for (let i = llamadas.length - 1; i >= 0; i--) {
+    const l = (llamadas[i]?.resultado as { lista?: unknown } | null)?.lista as Partial<ListaInteractiva> | undefined;
+    if (l && typeof l.boton === 'string' && Array.isArray(l.secciones) && l.secciones.some((s) => s.filas?.length > 0)) {
+      return { boton: l.boton, secciones: l.secciones };
+    }
+  }
+  return null;
 }
 
 function enlaceDeLlamadas(llamadas: readonly { resultado: unknown }[]): EnlaceExterno | null {

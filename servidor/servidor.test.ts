@@ -94,7 +94,7 @@ test('atención: el primer mensaje lleva el aviso de privacidad; el reintento no
   await a.atender(evento('18-sandbox-text'));
   assert.deepEqual(a.atendidos, [{ contactoId: 1, texto: 'Hola desde el sandbox' }]);
   assert.equal(a.envios.length, 1);
-  assert.equal(a.envios[0]?.mensaje.text, `${TEXTOS.aviso}\n\nrespuesta`);
+  assert.equal(a.envios[0]?.mensaje.text, `respuesta\n\n${TEXTOS.aviso}`);
   assert.equal(a.envios[0]?.linea, 'sandbox');
   assert.ok(a.auditado());
   assert.ok(a.registro.every((l) => !l.includes('000000000000') && !l.includes('Hola desde')), 'sin teléfonos ni textos en el registro');

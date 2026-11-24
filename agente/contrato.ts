@@ -81,6 +81,13 @@ export interface Recibo {
   en: string;
 }
 
+/** Un botón de enlace externo (Meta `cta_url`) que acompaña una respuesta de lectura cuando aplica. */
+export interface EnlaceExterno {
+  /** Rótulo del botón (Meta admite hasta 20 caracteres, ej. «Ver propiedad» o «Ver catálogo»). */
+  boton: string;
+  url: string;
+}
+
 /** Lo que dice el juez de una respuesta del agente. */
 export type Veredicto =
   /** No es algo que el juez sepa contestar solo (un saludo): no cuenta como caso. */
@@ -91,6 +98,8 @@ export type Veredicto =
       motivo: string;
       /** La respuesta de la fuente de verdad, para mandar en lugar del borrador si no coincide. */
       respuestaCorrecta: string;
+      /** Enlace opcional para adjuntar como botón `cta_url` si el juez reemplaza el borrador. */
+      enlace?: EnlaceExterno;
     };
 
 /** Lo que el agente le pide al negocio mientras atiende. */

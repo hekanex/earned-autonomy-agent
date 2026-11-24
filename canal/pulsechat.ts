@@ -4,13 +4,17 @@
  */
 export const API_PULSECHAT = 'https://api-pulsechat.hekanex.com/v1';
 
-/** El máximo de WhatsApp es 4096 caracteres; más largo, Meta lo rechaza sin avisar. */
+/** El máximo de WhatsApp es 4096 caracteres en texto simple y 1024 en mensajes interactivos (`buttons` / `cta_url`). */
 export const MAXIMO_TEXTO = 4000;
+export const MAXIMO_INTERACTIVO = 1000;
+export const MAXIMO_CTA_TEXTO = 20;
 
 export type Saliente =
   | { type: 'text'; text: string }
   /** De 1 a 3 botones. El `id` vuelve en el toque (`interactive.id`). */
-  | { type: 'buttons'; text: string; buttons: { id: string; text: string }[] };
+  | { type: 'buttons'; text: string; buttons: { id: string; text: string }[] }
+  /** Botón de enlace externo de Meta (`cta_url`): abre `url` en el navegador sin pegar enlaces largos en el texto. */
+  | { type: 'cta_url'; text: string; cta_text: string; url: string };
 
 export interface ClientePulseChat {
   enviar(linea: string, destino: string, mensaje: Saliente, claveIdempotencia?: string): Promise<{ deliveryId: string | null }>;
@@ -47,7 +51,12 @@ export function crearClientePulseChat(op: { clave: string; base?: string; fetch?
   return {
     async enviar(linea, destino, mensaje, claveIdempotencia) {
       const ruta = linea === 'sandbox' ? '/sandbox/messages' : `/instances/${encodeURIComponent(linea)}/messages`;
-      const m = 'text' in mensaje && mensaje.text.length > MAXIMO_TEXTO ? { ...mensaje, text: mensaje.text.slice(0, MAXIMO_TEXTO - 1) + '…' } : mensaje;
+      const tope = mensaje.type === 'text' ? MAXIMO_TEXTO : MAXIMO_INTERACTIVO;
+      const texto = mensaje.text.length > tope ? mensaje.text.slice(0, tope - 1) + '…' : mensaje.text;
+      const m: Saliente =
+        mensaje.type === 'cta_url'
+          ? { ...mensaje, text: texto, cta_text: mensaje.cta_text.slice(0, MAXIMO_CTA_TEXTO) }
+          : { ...mensaje, text: texto };
       const r = (await pedir('POST', ruta, { to: destino, ...m }, claveIdempotencia ? { 'idempotency-key': claveIdempotencia } : {})) as {
         delivery_id?: unknown;
       } | null;

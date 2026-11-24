@@ -15,7 +15,16 @@
  */
 import type { Saliente } from '../canal/pulsechat.js';
 import type { Agente } from './agente.js';
-import { estaLista, type Argumentos, type Contrato, type Negocio, type Nivel, type Recibo, type Veredicto } from './contrato.js';
+import {
+  estaLista,
+  type Argumentos,
+  type Contrato,
+  type EnlaceExterno,
+  type Negocio,
+  type Nivel,
+  type Recibo,
+  type Veredicto,
+} from './contrato.js';
 import { evaluar, type Evaluacion } from './escalera.js';
 import { hashDePlan, type ItemBandeja, type Plan, type Registro } from './registro.js';
 
@@ -194,9 +203,15 @@ export function crearGobierno(d: DependenciasGobierno) {
         }
       }
 
+      const enlace =
+        veredicto?.aplica && !veredicto.acuerdo
+          ? (veredicto.enlace ?? enlaceDeLlamadas(r.llamadas))
+          : enlaceDeLlamadas(r.llamadas);
       const mensaje: Saliente = plan
         ? { type: 'buttons', text: texto, buttons: [{ id: `plan:${plan.id}:si`, text: 'Sí' }, { id: `plan:${plan.id}:no`, text: 'No' }] }
-        : { type: 'text', text: texto };
+        : enlace && /^https?:\/\//i.test(enlace.url) && texto.length <= 950
+          ? { type: 'cta_url', text: texto, cta_text: enlace.boton, url: enlace.url }
+          : { type: 'text', text: texto };
       const traza = {
         panico,
         niveles,
@@ -248,6 +263,7 @@ export function crearGobierno(d: DependenciasGobierno) {
         if (!(await registro.resolverPlan(plan.id, 'rechazado'))) return cerrar('Ese pedido ya se resolvió.', { resultado: 'carrera' });
         await registro.registrarEvidencia({ funcion, turnoId, acuerdo: false, motivo: 'el contacto dijo que no', nivel });
         await evaluarFuncion(funcion);
+        d.agente.anotar?.(t.conversacion, `El contacto tocó «No» y canceló la solicitud pendiente (${plan.resumen}): no se hizo ningún cambio.`);
         return cerrar('Entendido: no hice ningún cambio.', { resultado: 'rechazado' });
       }
       if (!(await registro.resolverPlan(plan.id, 'aceptado'))) return cerrar('Ese pedido ya se resolvió.', { resultado: 'carrera' });
@@ -255,6 +271,10 @@ export function crearGobierno(d: DependenciasGobierno) {
       await registro.guardarRecibo(plan.id, recibo);
       await registro.registrarEvidencia({ funcion, turnoId, acuerdo: true, motivo: 'el contacto confirmó', nivel });
       await evaluarFuncion(funcion);
+      d.agente.anotar?.(
+        t.conversacion,
+        `El contacto tocó «Sí» y la solicitud ya quedó confirmada y ejecutada: ${recibo.resumen}. Recibo ${recibo.id}. (Ya no está pendiente de confirmación).`,
+      );
       return cerrar(`Listo: ${recibo.resumen}. Recibo ${recibo.id}.`, { resultado: 'ejecutado', recibo });
     },
 
@@ -326,6 +346,16 @@ export function crearGobierno(d: DependenciasGobierno) {
       return { ok: true, motivo: `${estado}${enviados}` };
     },
   };
+}
+
+function enlaceDeLlamadas(llamadas: readonly { resultado: unknown }[]): EnlaceExterno | null {
+  for (let i = llamadas.length - 1; i >= 0; i--) {
+    const e = (llamadas[i]?.resultado as { enlace?: unknown } | null)?.enlace as Partial<EnlaceExterno> | undefined;
+    if (e && typeof e.boton === 'string' && e.boton.trim() && typeof e.url === 'string' && e.url.trim()) {
+      return { boton: e.boton.trim(), url: e.url.trim() };
+    }
+  }
+  return null;
 }
 
 export type Gobierno = ReturnType<typeof crearGobierno>;

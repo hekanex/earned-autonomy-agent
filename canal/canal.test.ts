@@ -84,6 +84,7 @@ test('envíos: el sandbox va a /sandbox/messages y una línea a /instances/:id/m
   const c = crearClientePulseChat({ clave: 'nx_test_x', base: 'https://api.ejemplo/v1/', fetch: falso });
   assert.deepEqual(await c.enviar('sandbox', '59170000000', { type: 'text', text: 'hola' }, 'respuesta:m1'), { deliveryId: 'dlv-1' });
   await c.enviar('inst-1', '59170000000', { type: 'buttons', text: '¿Sí?', buttons: [{ id: 'a', text: 'Sí' }] });
+  await c.enviar('sandbox', '59170000000', { type: 'cta_url', text: 'Ficha disponible', cta_text: 'Ver propiedad en la web oficial', url: 'https://ejemplo.bo/1' });
   assert.equal(pedidos[0]?.url, 'https://api.ejemplo/v1/sandbox/messages');
   assert.equal(pedidos[1]?.url, 'https://api.ejemplo/v1/instances/inst-1/messages');
   const h = new Headers(pedidos[0]?.init.headers);
@@ -91,6 +92,13 @@ test('envíos: el sandbox va a /sandbox/messages y una línea a /instances/:id/m
   assert.equal(h.get('idempotency-key'), 'respuesta:m1');
   assert.deepEqual(JSON.parse(String(pedidos[0]?.init.body)), { to: '59170000000', type: 'text', text: 'hola' });
   assert.equal(new Headers(pedidos[1]?.init.headers).get('idempotency-key'), null);
+  assert.deepEqual(JSON.parse(String(pedidos[2]?.init.body)), {
+    to: '59170000000',
+    type: 'cta_url',
+    text: 'Ficha disponible',
+    cta_text: 'Ver propiedad en la ',
+    url: 'https://ejemplo.bo/1',
+  });
 });
 
 test('envíos: un error trae el status y el código, nunca el cuerpo; un texto largo se corta antes del límite de WhatsApp', async () => {

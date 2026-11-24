@@ -181,3 +181,15 @@ test('agente: dos mensajes de la misma persona se atienden en orden; los de otra
   );
   assert.equal(vistos.indexOf('otra') < vistos.indexOf('segundo'), true, 'otra persona no espera a la primera');
 });
+
+test('agente: anotar inyecta eventos resueltos fuera del modelo (botones o bandeja) solo en el turno siguiente de esa conversación', async () => {
+  const { modelo, agente } = armar(() => texto('Entendido.'));
+  agente.anotar?.('c1', 'El contacto tocó «Sí» y quedó ejecutado. Recibo R-1.');
+  await agente.responder(mensaje('¿Ya quedó listo?', 'c1'));
+  await agente.responder(mensaje('Gracias', 'c1'));
+
+  const turno1 = ultimoTextoDelContacto(modelo.pedidos[0]);
+  const turno2 = ultimoTextoDelContacto(modelo.pedidos[1]);
+  assert.match(turno1, /Eventos ya resueltos en esta conversación desde tu último turno:\n- El contacto tocó «Sí» y quedó ejecutado\. Recibo R-1\./);
+  assert.doesNotMatch(turno2, /Eventos ya resueltos/, 'se consume una sola vez');
+});

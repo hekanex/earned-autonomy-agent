@@ -14,7 +14,7 @@ import type { Dominio } from '../agente/contrato.js';
 import { crearServidorWebhook } from '../canal/servidor-webhook.js';
 import { crearDominio } from '../dominio/index.js';
 import { CONTRATO } from '../herramientas/index.js';
-import { crearAtencion, enmascarar } from './atender.js';
+import { crearAtencion, enmascarar, idDeConversacion } from './atender.js';
 import { leerConfiguracion, type Configuracion } from './configuracion.js';
 import { crearConsola } from './consola.js';
 import { crearDifusion } from './difusion.js';
@@ -67,7 +67,10 @@ const gobierno = crearGobierno({
   diasMinimos: cfg.diasMinimos,
   avisarAContacto: async (id, texto) => {
     const telefono = await negocio.contactos.telefono(id);
-    if (telefono) await pulsechat.enviar(linea, telefono, { type: 'text', text: texto });
+    if (telefono) {
+      agente.anotar?.(idDeConversacion(telefono), `Resolución del operador enviada al contacto: ${texto}`);
+      await pulsechat.enviar(linea, telefono, { type: 'text', text: texto });
+    }
   },
   difundir: (funcion, datos, texto) =>
     difusion ? difusion.difundir(funcion, datos, texto) : Promise.reject(new Error('este negocio no tiene difusión')),

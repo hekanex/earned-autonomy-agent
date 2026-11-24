@@ -60,6 +60,9 @@ export function crearAtencion(d: Dependencias): (sobre: Sobre) => Promise<void> 
 
     const mensaje: Saliente = contacto.nuevo ? { ...salida.mensaje, text: `${salida.mensaje.text}\n\n${d.textos.aviso}` } : salida.mensaje;
     const enviado = await enviar(mensaje);
+    if (salida.adicional) {
+      await d.pulsechat.enviar(e.linea, e.telefono, salida.adicional, `respuesta:${e.mensajeId}:2`);
+    }
     const segundos = ((Date.now() - inicio) / 1000).toFixed(1);
     d.registrar(`conv ${conversacion.slice(0, 8)} ${e.tipo}: ${mensaje.type} → respondido en ${segundos} s (delivery ${enviado.deliveryId ?? '?'})`);
     if (salida.despues) await salida.despues().catch((err: unknown) => d.registrar(`auditoría: ${enmascarar(String(err))}`));

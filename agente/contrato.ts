@@ -94,7 +94,7 @@ export interface BotonInteractivo {
   texto: string;
 }
 
-/** Un menú desplegable nativo de WhatsApp (`list`) para elegir entre varios resultados sin ensuciar el texto. */ */
+/** Un menú desplegable nativo de WhatsApp (`list`) para elegir entre varios resultados sin ensuciar el texto. */
 export interface ListaInteractiva {
   /** Rótulo del botón que abre el menú (hasta 20 caracteres, ej. «Ver propiedades»). */
   boton: string;
@@ -118,6 +118,7 @@ export type Veredicto =
       lista?: ListaInteractiva;
       /** Botones de acción opcionales (1 a 3) para acompañar una ficha. */
       botones?: BotonInteractivo[];
+      textoBotones?: string;
       /** Enlace opcional para adjuntar como botón `cta_url` si el juez reemplaza el borrador. */
       enlace?: EnlaceExterno;
     };
@@ -133,7 +134,13 @@ export interface Negocio {
   /** Resuelve sin IA la fila o botón de acción elegido por el contacto. `null` si el id no es del negocio. */
   seleccionar?(
     id: string,
-  ): Promise<{ texto: string; botones?: BotonInteractivo[]; enlace?: EnlaceExterno; notaParaElModelo?: string } | null>;
+  ): Promise<{
+    texto: string;
+    botones?: BotonInteractivo[];
+    textoBotones?: string;
+    enlace?: EnlaceExterno;
+    notaParaElModelo?: string;
+  } | null>;
   contactos: {
     /** Da de alta (o encuentra) al contacto de ese teléfono. `nuevo`: es la primera vez que escribe. */
     registrar(telefono: string, nombre: string | null): Promise<{ id: number; nuevo: boolean }>;

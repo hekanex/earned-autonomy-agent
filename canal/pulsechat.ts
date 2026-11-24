@@ -67,14 +67,21 @@ export function crearClientePulseChat(op: { clave: string; base?: string; fetch?
   return {
     async enviar(linea, destino, mensaje, claveIdempotencia) {
       const ruta = linea === 'sandbox' ? '/sandbox/messages' : `/instances/${encodeURIComponent(linea)}/messages`;
+      const limpio = mensaje.text.replace(/\*\*([^*\n]+)\*\*/g, '*$1*');
       const tope = mensaje.type === 'text' ? MAXIMO_TEXTO : MAXIMO_INTERACTIVO;
-      const texto = mensaje.text.length > tope ? mensaje.text.slice(0, tope - 1) + '…' : mensaje.text;
+      const texto = limpio.length > tope ? limpio.slice(0, tope - 1) + '…' : limpio;
       const m: Saliente =
         mensaje.type === 'cta_url'
           ? { ...mensaje, text: texto, cta_text: mensaje.cta_text.slice(0, MAXIMO_CTA_TEXTO) }
-          : mensaje.type === 'list'
-            ? normalizarLista({ ...mensaje, text: texto })
-            : { ...mensaje, text: texto };
+          : mensaje.type === 'buttons'
+            ? {
+                ...mensaje,
+                text: texto,
+                buttons: mensaje.buttons.slice(0, 3).map((b) => ({ id: b.id.slice(0, 200), text: b.text.slice(0, MAXIMO_CTA_TEXTO) })),
+              }
+            : mensaje.type === 'list'
+              ? normalizarLista({ ...mensaje, text: texto })
+              : { ...mensaje, text: texto };
       const r = (await pedir('POST', ruta, { to: destino, ...m }, claveIdempotencia ? { 'idempotency-key': claveIdempotencia } : {})) as {
         delivery_id?: unknown;
       } | null;

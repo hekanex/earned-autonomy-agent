@@ -18,6 +18,7 @@ import type { Agente } from './agente.js';
 import {
   estaLista,
   type Argumentos,
+  type BotonInteractivo,
   type Contrato,
   type EnlaceExterno,
   type ListaInteractiva,
@@ -208,6 +209,10 @@ export function crearGobierno(d: DependenciasGobierno) {
         veredicto?.aplica && !veredicto.acuerdo
           ? (veredicto.lista ?? listaDeLlamadas(r.llamadas))
           : listaDeLlamadas(r.llamadas);
+      const botones =
+        veredicto?.aplica && !veredicto.acuerdo
+          ? (veredicto.botones ?? botonesDeLlamadas(r.llamadas))
+          : botonesDeLlamadas(r.llamadas);
       const enlace =
         veredicto?.aplica && !veredicto.acuerdo
           ? (veredicto.enlace ?? enlaceDeLlamadas(r.llamadas))
@@ -225,9 +230,11 @@ export function crearGobierno(d: DependenciasGobierno) {
                 rows: s.filas.map((f) => ({ id: f.id, title: f.titulo, ...(f.descripcion ? { description: f.descripcion } : {}) })),
               })),
             }
-          : enlace && /^https?:\/\//i.test(enlace.url) && texto.length <= 950
-            ? { type: 'cta_url', text: texto, cta_text: enlace.boton, url: enlace.url }
-            : { type: 'text', text: texto };
+          : botones && botones.length > 0 && texto.length <= 950
+            ? { type: 'buttons', text: texto, buttons: botones.slice(0, 3).map((b) => ({ id: b.id, text: b.texto })) }
+            : enlace && /^https?:\/\//i.test(enlace.url) && texto.length <= 950
+              ? { type: 'cta_url', text: texto, cta_text: enlace.boton, url: enlace.url }
+              : { type: 'text', text: texto };
       const traza = {
         panico,
         niveles,
@@ -259,10 +266,17 @@ export function crearGobierno(d: DependenciasGobierno) {
         const turnoSel = await registro.abrirTurno(t.conversacion, `[selección: ${t.botonId}]`);
         d.agente.anotar?.(t.conversacion, sel.notaParaElModelo ?? sel.texto);
         const mensajeSel: Saliente =
-          sel.enlace && /^https?:\/\//i.test(sel.enlace.url) && sel.texto.length <= 950
-            ? { type: 'cta_url', text: sel.texto, cta_text: sel.enlace.boton, url: sel.enlace.url }
-            : { type: 'text', text: sel.texto };
-        await registro.cerrarTurno(turnoSel, sel.texto, { seleccion: t.botonId, enlace: sel.enlace ?? null }, Date.now() - inicioSel);
+          sel.botones && sel.botones.length > 0 && sel.texto.length <= 950
+            ? { type: 'buttons', text: sel.texto, buttons: sel.botones.slice(0, 3).map((b) => ({ id: b.id, text: b.texto })) }
+            : sel.enlace && /^https?:\/\//i.test(sel.enlace.url) && sel.texto.length <= 950
+              ? { type: 'cta_url', text: sel.texto, cta_text: sel.enlace.boton, url: sel.enlace.url }
+              : { type: 'text', text: sel.texto };
+        await registro.cerrarTurno(
+          turnoSel,
+          sel.texto,
+          { seleccion: t.botonId, botones: sel.botones ?? null, enlace: sel.enlace ?? null },
+          Date.now() - inicioSel,
+        );
         return { mensaje: mensajeSel };
       }
       const [, planId = '', respuesta] = m;
@@ -383,6 +397,16 @@ function listaDeLlamadas(llamadas: readonly { resultado: unknown }[]): ListaInte
     const l = (llamadas[i]?.resultado as { lista?: unknown } | null)?.lista as Partial<ListaInteractiva> | undefined;
     if (l && typeof l.boton === 'string' && Array.isArray(l.secciones) && l.secciones.some((s) => s.filas?.length > 0)) {
       return { boton: l.boton, secciones: l.secciones };
+    }
+  }
+  return null;
+}
+
+function botonesDeLlamadas(llamadas: readonly { resultado: unknown }[]): BotonInteractivo[] | null {
+  for (let i = llamadas.length - 1; i >= 0; i--) {
+    const b = (llamadas[i]?.resultado as { botones?: unknown } | null)?.botones;
+    if (Array.isArray(b) && b.length > 0 && b.every((x) => x && typeof x.id === 'string' && typeof x.texto === 'string')) {
+      return b as BotonInteractivo[];
     }
   }
   return null;

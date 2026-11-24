@@ -88,7 +88,13 @@ export interface EnlaceExterno {
   url: string;
 }
 
-/** Un menú desplegable nativo de WhatsApp (`list`) para elegir entre varios resultados sin ensuciar el texto. */
+/** Un botón de respuesta rápida (hasta 3 por mensaje; el `id` vuelve como `toque`). */
+export interface BotonInteractivo {
+  id: string;
+  texto: string;
+}
+
+/** Un menú desplegable nativo de WhatsApp (`list`) para elegir entre varios resultados sin ensuciar el texto. */ */
 export interface ListaInteractiva {
   /** Rótulo del botón que abre el menú (hasta 20 caracteres, ej. «Ver propiedades»). */
   boton: string;
@@ -110,6 +116,8 @@ export type Veredicto =
       respuestaCorrecta: string;
       /** Menú `list` opcional si el resultado trae múltiples opciones seleccionables. */
       lista?: ListaInteractiva;
+      /** Botones de acción opcionales (1 a 3) para acompañar una ficha. */
+      botones?: BotonInteractivo[];
       /** Enlace opcional para adjuntar como botón `cta_url` si el juez reemplaza el borrador. */
       enlace?: EnlaceExterno;
     };
@@ -122,8 +130,10 @@ export interface Negocio {
   juzgar(pregunta: string, borrador: string, hoy: string): Promise<Veredicto>;
   preparar(funcion: string, contactoId: number, argumentos: Argumentos): Promise<Preparacion>;
   ejecutar(funcion: string, contactoId: number, argumentos: Argumentos): Promise<Recibo>;
-  /** Resuelve sin IA la fila elegida por el contacto en una `ListaInteractiva`. `null` si el id no es del negocio. */
-  seleccionar?(id: string): Promise<{ texto: string; enlace?: EnlaceExterno; notaParaElModelo?: string } | null>;
+  /** Resuelve sin IA la fila o botón de acción elegido por el contacto. `null` si el id no es del negocio. */
+  seleccionar?(
+    id: string,
+  ): Promise<{ texto: string; botones?: BotonInteractivo[]; enlace?: EnlaceExterno; notaParaElModelo?: string } | null>;
   contactos: {
     /** Da de alta (o encuentra) al contacto de ese teléfono. `nuevo`: es la primera vez que escribe. */
     registrar(telefono: string, nombre: string | null): Promise<{ id: number; nuevo: boolean }>;

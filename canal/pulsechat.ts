@@ -107,7 +107,7 @@ function normalizarLista(m: Extract<Saliente, { type: 'list' }>): Extract<Salien
   return { type: 'list', text: m.text, button_text: boton, button: boton, sections };
 }
 
-/** El contrato de errores de la API pública es `{ error: { code, message } }`. */ */
+/** El contrato de errores de la API pública es `{ error: { code, message } }`. */
 function codigoDeError(json: unknown): string {
   const e = (json as { error?: unknown } | null)?.error;
   if (typeof e === 'string') return e;

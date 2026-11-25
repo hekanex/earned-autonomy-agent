@@ -129,8 +129,13 @@ const consola = crearConsola({
   gobierno,
   registro,
   union: async () => union,
-  negocio: { subtitulo: CONTRATO.consola.subtitulo, redactar: difusion ? (CONTRATO.consola.redactar ?? 'Redactar borradores') : null },
+  negocio: {
+    subtitulo: CONTRATO.consola.subtitulo,
+    redactar: difusion ? (CONTRATO.consola.redactar ?? 'Redactar borradores') : null,
+    operacion: dominio.paneles ? (CONTRATO.consola.operacion ?? '4 · Operación') : null,
+  },
   redactar: difusion ? () => difusion.redactar() : null,
+  paneles: dominio.paneles ?? null,
   registrar,
 });
 consola.listen(cfg.consola.puerto, cfg.consola.host, () =>

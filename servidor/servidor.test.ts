@@ -167,6 +167,8 @@ test('consola: sin clave, 401; con clave, el estado, el pánico y los eventos en
     assert.match(estado.union.qr, /^<svg/);
     assert.equal(estado.negocio.subtitulo, 'Tienda de prueba', 'lo que la consola muestra del negocio sale del contrato');
     assert.equal((await fetch(`${base}/api/difusion/redactar`, { method: 'POST', headers: auth })).status, 404, 'un negocio sin difusión no redacta');
+    assert.equal((await fetch(`${base}/api/operacion`, { headers: auth })).status, 404, 'un negocio sin paneles operativos devuelve 404');
+    assert.equal((await fetch(`${base}/api/operacion/accion`, { method: 'POST', headers: auth, body: '{}' })).status, 404);
     assert.match(await (await fetch(`${base}/`, { headers: auth })).text(), /Autonomía ganada/);
     const p = await fetch(`${base}/api/panico`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: '{"modo":"apagado"}' });
     assert.equal(p.status, 200);
@@ -181,6 +183,80 @@ test('consola: sin clave, 401; con clave, el estado, el pánico y los eventos en
     const { value } = (await lector?.read()) ?? {};
     assert.match(new TextDecoder().decode(value), /"tipo":"nivel"/);
     ctrl.abort();
+  } finally {
+    s.close();
+    s.closeAllConnections();
+  }
+});
+
+test('consola: cuando el negocio declara paneles operativos, /api/operacion y /api/operacion/accion funcionan en vivo', async () => {
+  const eventos = new EventEmitter();
+  const acciones: { seccion: string; item: string; accion: string }[] = [];
+  const s = crearConsola({
+    usuario: 'operador',
+    clave: 'secreta',
+    gobierno: {
+      estado: async () => ({ funciones: [], panico: 'normal' as const, diasMinimos: 0, contadores: { conversaciones: 0, turnos: 0 }, cambios: [] }),
+      aprobarSubida: async () => ({ ok: false, motivo: 'no' }),
+      resolverBandeja: async () => ({ ok: true, motivo: 'sí' }),
+    },
+    registro: {
+      eventos,
+      bandeja: async () => [],
+      turnos: async () => [],
+      ponerPanico: async () => {},
+      marcarReversible: async () => {},
+    },
+    union: async () => null,
+    negocio: { subtitulo: 'Negocio con paneles', redactar: null, operacion: '4 · Gestión' },
+    redactar: null,
+    paneles: {
+      async ver() {
+        return {
+          pendientes: 1,
+          resumen: [{ rotulo: 'Reservas pendientes', valor: 1 }],
+          secciones: [
+            {
+              id: 'reservas',
+              titulo: 'Reservas',
+              pendientes: 1,
+              total: 1,
+              vacio: 'Sin reservas.',
+              items: [{ id: '42', titulo: 'Reserva #42', campos: [{ rotulo: 'Cliente', valor: 'Daniel' }] }],
+            },
+          ],
+        };
+      },
+      async accion(seccion, item, accion) {
+        acciones.push({ seccion, item, accion });
+        return accion === 'confirmar' ? { ok: true, motivo: 'Reserva confirmada.' } : { ok: false, motivo: 'Acción inválida.' };
+      },
+    },
+    registrar: () => {},
+  });
+  s.listen(0, '127.0.0.1');
+  await once(s, 'listening');
+  const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+  const auth = { authorization: `Basic ${Buffer.from('operador:secreta').toString('base64')}`, 'content-type': 'application/json' };
+  try {
+    const vista = (await (await fetch(`${base}/api/operacion`, { headers: auth })).json()) as { pendientes: number; secciones: { id: string }[] };
+    assert.equal(vista.pendientes, 1);
+    assert.equal(vista.secciones[0]?.id, 'reservas');
+
+    assert.equal((await fetch(`${base}/api/operacion/accion`, { method: 'POST', headers: auth, body: '{"seccion":"reservas"}' })).status, 400);
+    const ok = await fetch(`${base}/api/operacion/accion`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ seccion: 'reservas', item: '42', accion: 'confirmar' }),
+    });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(acciones, [{ seccion: 'reservas', item: '42', accion: 'confirmar' }]);
+    const err = await fetch(`${base}/api/operacion/accion`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ seccion: 'reservas', item: '42', accion: 'otra' }),
+    });
+    assert.equal(err.status, 409);
   } finally {
     s.close();
     s.closeAllConnections();

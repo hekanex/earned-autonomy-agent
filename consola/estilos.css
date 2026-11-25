@@ -68,8 +68,22 @@ main { padding: 20px 24px; }
 .turno .cuando { color: var(--tenue); font-size: .85rem; min-width: 70px; }
 .turno pre { white-space: pre-wrap; word-break: break-word; background: #0b0d11; padding: 10px; border-radius: 8px; font-size: .85rem; }
 .ficha { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; border: 1px solid var(--borde); margin: 2px 4px 2px 0; }
-.ficha.quitada { color: var(--malo); border-color: var(--malo); }
+.ficha.quitada, .ficha.malo { color: var(--malo); border-color: var(--malo); }
 .ficha.ok { color: var(--ejecutar); border-color: var(--ejecutar); }
+.ficha.alerta { color: var(--sugerir); border-color: var(--sugerir); }
+.ficha.info { color: var(--confirmar); border-color: var(--confirmar); }
+.ficha.neutro { color: var(--tenue); border-color: var(--borde); }
+.resumen-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.resumen-grilla .valor-grande { font-size: 1.65rem; font-weight: 700; margin: 4px 0; }
+.barra-operacion { margin-bottom: 14px; }
+.subpestanas { display: flex; gap: 8px; flex-wrap: wrap; }
+.subpestanas .cuenta { color: var(--tenue); font-size: .85rem; margin-left: 4px; }
+.buscador { min-width: 240px; flex: 1; max-width: 360px; background: #0b0d11; color: var(--texto); border: 1px solid var(--borde); border-radius: 8px; padding: 8px 12px; font: inherit; }
+.campos-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 16px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--borde); }
+.campo-rotulo { display: block; font-size: .8rem; color: var(--tenue); }
+.campo-valor a { color: var(--confirmar); text-decoration: none; }
+.campo-valor a:hover { text-decoration: underline; }
+.item-notas { margin: 10px 0 0; padding: 8px 10px; background: #0b0d11; border-radius: 8px; font-size: .9rem; color: var(--tenue); }
 .vacio { color: var(--tenue); }
 .aviso { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--tenue); border-radius: 10px; padding: 12px 18px; opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 90vw; }
 .aviso.visible { opacity: 1; }

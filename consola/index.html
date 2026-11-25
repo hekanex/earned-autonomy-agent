@@ -22,6 +22,7 @@
       <button data-vista="escalera" class="activa">1 · Escalera</button>
       <button data-vista="bandeja">2 · Bandeja <span id="pendientes" class="globo"></span></button>
       <button data-vista="traza">3 · Traza</button>
+      <button data-vista="operacion" id="tab-operacion" style="display: none"><span id="titulo-operacion">4 · Operación</span> <span id="pendientes-operacion" class="globo"></span></button>
       <div class="panico">
         <span>Pánico:</span>
         <button data-panico="normal">normal</button>
@@ -55,6 +56,15 @@
       <section id="traza" class="vista">
         <h2>Traza de cada mensaje</h2>
         <div id="lista-turnos"></div>
+      </section>
+
+      <section id="operacion" class="vista">
+        <div id="operacion-resumen" class="resumen-grilla"></div>
+        <div class="barra barra-operacion">
+          <div id="operacion-pestanas" class="subpestanas"></div>
+          <input id="operacion-filtro" class="buscador" type="search" placeholder="Filtrar por código, cliente, ciudad o asesor…" />
+        </div>
+        <div id="operacion-lista"></div>
       </section>
     </main>
 

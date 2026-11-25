@@ -102,6 +102,10 @@ function tarjeta(f) {
 }
 
 let nivelesAnteriores = {};
+let tieneOperacion = false;
+let datosOperacion = null;
+let seccionActiva = null;
+
 async function cargarEstado() {
   const e = await api('/api/estado');
   $('#funciones').innerHTML = e.funciones.map(tarjeta).join('');
@@ -113,10 +117,15 @@ async function cargarEstado() {
     }
     nivelesAnteriores[f.funcion] = f.nivel;
   }
-  // Lo que es del negocio: el subtítulo y, si difunde, el botón que arma los borradores.
+  // Lo que es del negocio: el subtítulo, difusión y pestaña operativa si existe.
   $('#subtitulo').textContent = e.negocio?.subtitulo ?? '';
   $('#redactar').textContent = e.negocio?.redactar ?? '';
   $('#redactar').style.display = e.negocio?.redactar ? '' : 'none';
+  const habiaOperacion = tieneOperacion;
+  tieneOperacion = Boolean(e.negocio?.operacion);
+  $('#titulo-operacion').textContent = e.negocio?.operacion || '4 · Operación';
+  $('#tab-operacion').style.display = tieneOperacion ? '' : 'none';
+  if (tieneOperacion && !habiaOperacion) cargarOperacion().catch(() => {});
   $('#reloj').textContent = e.diasMinimos === 14 ? 'Reloj real: 14 días' : `Reloj de demo: ${e.diasMinimos} días (el real es 14)`;
   $('#reloj').className = `etiqueta ${e.diasMinimos === 14 ? '' : 'alerta'}`;
   $('#conversaciones').textContent = e.contadores.conversaciones;
@@ -149,7 +158,7 @@ async function cargarBandeja() {
     </div>`,
       )
       .join('') || '<p class="vacio">No hay nada pendiente.</p>';
-  document.querySelectorAll('.item').forEach((el) => {
+  document.querySelectorAll('#items .item').forEach((el) => {
     const id = el.dataset.id;
     el.querySelector('[data-aprobar]').addEventListener('click', () =>
       api(`/api/bandeja/${id}`, { accion: 'aprobar', texto: el.querySelector('textarea')?.value }).then((r) => avisar(r.motivo), (e) => avisar(e.message)).then(refrescar),
@@ -158,6 +167,94 @@ async function cargarBandeja() {
       api(`/api/bandeja/${id}`, { accion: 'rechazar' }).then((r) => avisar(r.motivo), (e) => avisar(e.message)).then(refrescar),
     );
   });
+}
+
+$('#operacion-filtro').addEventListener('input', () => dibujarOperacion());
+
+function dibujarOperacion() {
+  if (!datosOperacion) return;
+  $('#pendientes-operacion').textContent = datosOperacion.pendientes || '';
+  $('#operacion-resumen').innerHTML = (datosOperacion.resumen || [])
+    .map(
+      (r) => `<article class="tarjeta">
+      <div class="clase">${esc(r.rotulo)}</div>
+      <div class="valor-grande">${esc(r.valor)}</div>
+      ${r.detalle ? `<div class="clase">${esc(r.detalle)}</div>` : ''}
+    </article>`,
+    )
+    .join('');
+
+  const secciones = datosOperacion.secciones || [];
+  if (!secciones.some((s) => s.id === seccionActiva)) seccionActiva = secciones[0]?.id ?? null;
+  $('#operacion-pestanas').innerHTML = secciones
+    .map(
+      (s) =>
+        `<button data-seccion="${esc(s.id)}" class="${s.id === seccionActiva ? 'activa' : ''}">${esc(s.titulo)} <span class="cuenta">(${s.total})</span>${s.pendientes ? ` <span class="globo">${s.pendientes}</span>` : ''}</button>`,
+    )
+    .join('');
+  document.querySelectorAll('#operacion-pestanas [data-seccion]').forEach((b) =>
+    b.addEventListener('click', () => {
+      seccionActiva = b.dataset.seccion;
+      dibujarOperacion();
+    }),
+  );
+
+  const seccion = secciones.find((s) => s.id === seccionActiva);
+  if (!seccion) {
+    $('#operacion-lista').innerHTML = '<p class="vacio">Sin secciones operativas.</p>';
+    return;
+  }
+  const q = ($('#operacion-filtro').value || '').trim().toLowerCase();
+  const filtrados = !q
+    ? seccion.items || []
+    : (seccion.items || []).filter((i) => {
+        const texto = [i.titulo, i.subtitulo, i.estado?.texto, i.notas, ...(i.campos || []).map((c) => `${c.rotulo} ${c.valor}`)].filter(Boolean).join(' ').toLowerCase();
+        return texto.includes(q);
+      });
+
+  $('#operacion-lista').innerHTML =
+    filtrados
+      .map((i) => {
+        const campos = (i.campos || [])
+          .map((c) => {
+            const valor = c.enlace && /^https?:\/\//i.test(c.enlace) ? `<a href="${esc(c.enlace)}" target="_blank" rel="noopener noreferrer">${esc(c.valor)} ↗</a>` : esc(c.valor);
+            return `<div class="campo-valor"><span class="campo-rotulo">${esc(c.rotulo)}</span>${valor}</div>`;
+          })
+          .join('');
+        const acciones = (i.acciones || [])
+          .map((a) => `<button class="${a.estilo === 'primario' ? 'primario' : a.estilo === 'peligro' ? 'peligro' : ''}" data-op-accion="${esc(a.id)}">${esc(a.rotulo)}</button>`)
+          .join('');
+        return `<div class="item" data-op-item="${esc(i.id)}">
+          <div class="barra">
+            <div>
+              <strong>${esc(i.titulo)}</strong>
+              ${i.subtitulo ? `<div class="clase">${esc(i.subtitulo)}</div>` : ''}
+            </div>
+            ${i.estado ? `<span class="ficha ${esc(i.estado.tono)}">${esc(i.estado.texto)}</span>` : ''}
+          </div>
+          ${campos ? `<div class="campos-grilla">${campos}</div>` : ''}
+          ${i.notas ? `<p class="item-notas">${esc(i.notas)}</p>` : ''}
+          ${acciones ? `<div class="acciones solo-operador">${acciones}</div>` : ''}
+        </div>`;
+      })
+      .join('') || `<p class="vacio">${q ? 'Sin coincidencias para este filtro.' : esc(seccion.vacio || 'Sin registros.')}</p>`;
+
+  document.querySelectorAll('#operacion-lista [data-op-item]').forEach((el) => {
+    const item = el.dataset.opItem;
+    el.querySelectorAll('[data-op-accion]').forEach((b) =>
+      b.addEventListener('click', () =>
+        api('/api/operacion/accion', { seccion: seccion.id, item, accion: b.dataset.opAccion })
+          .then((r) => avisar(r.motivo), (e) => avisar(e.message))
+          .then(refrescar),
+      ),
+    );
+  });
+}
+
+async function cargarOperacion() {
+  if (!tieneOperacion) return;
+  datosOperacion = await api('/api/operacion');
+  dibujarOperacion();
 }
 
 function fichas(lista, clase) {
@@ -196,6 +293,7 @@ function refrescar() {
     cargarEstado().catch(() => {});
     cargarBandeja().catch(() => {});
     cargarTurnos().catch(() => {});
+    if (tieneOperacion) cargarOperacion().catch(() => {});
   }, 250);
 }
 

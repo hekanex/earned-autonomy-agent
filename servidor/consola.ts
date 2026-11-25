@@ -8,6 +8,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import QRCode from 'qrcode';
+import type { PanelesDelNegocio } from '../agente/contrato.js';
 import type { Gobierno } from '../agente/gobierno.js';
 import type { Evento, Panico, Registro } from '../agente/registro.js';
 
@@ -18,10 +19,12 @@ export interface OpcionesConsola {
   registro: Pick<Registro, 'eventos' | 'bandeja' | 'turnos' | 'ponerPanico' | 'marcarReversible'>;
   /** Cómo unirse: el enlace de WhatsApp del QR y el texto que se muestra al lado. */
   union: () => Promise<{ enlace: string; texto: string } | null>;
-  /** Lo que la consola muestra del negocio: el subtítulo y el texto del botón de redactar (null: el negocio no difunde). */
-  negocio: { subtitulo: string; redactar: string | null };
+  /** Lo que la consola muestra del negocio: el subtítulo, difusión y pestaña operativa si existe. */
+  negocio: { subtitulo: string; redactar: string | null; operacion?: string | null };
   /** Arma los borradores de difusión del negocio y los deja en la bandeja. */
   redactar: (() => Promise<number>) | null;
+  /** Paneles operativos del negocio (visitas/reservas, alertas, inventario…). */
+  paneles?: PanelesDelNegocio | null;
   registrar: (l: string) => void;
 }
 
@@ -64,6 +67,10 @@ export function crearConsola(op: OpcionesConsola): Server {
       if (req.method === 'GET' && ruta === '/api/turnos') {
         return responder(res, 200, await op.registro.turnos(Math.min(Number(url.searchParams.get('limite')) || 30, 200)));
       }
+      if (req.method === 'GET' && ruta === '/api/operacion') {
+        if (!op.paneles) return responder(res, 404, { error: 'este negocio no declara paneles operativos' });
+        return responder(res, 200, await op.paneles.ver());
+      }
       if (req.method !== 'POST') return responder(res, 404, { error: 'no existe' });
 
       const cuerpo = await leerJson(req);
@@ -97,6 +104,17 @@ export function crearConsola(op: OpcionesConsola): Server {
       if (ruta === '/api/difusion/redactar') {
         if (!op.redactar) return responder(res, 404, { error: 'este negocio no tiene difusión' });
         return responder(res, 200, { borradores: await op.redactar() });
+      }
+      if (ruta === '/api/operacion/accion') {
+        if (!op.paneles?.accion) return responder(res, 404, { error: 'este negocio no admite acciones operativas' });
+        const seccion = typeof cuerpo.seccion === 'string' ? cuerpo.seccion : '';
+        const item = typeof cuerpo.item === 'string' ? cuerpo.item : '';
+        const accion = typeof cuerpo.accion === 'string' ? cuerpo.accion : '';
+        if (!seccion || !item || !accion) return responder(res, 400, { error: 'faltan seccion, item o accion' });
+        const r = await op.paneles.accion(seccion, item, accion);
+        op.registrar(`consola: operación ${seccion}/${item} (${accion}) → ${r.motivo}`);
+        op.registro.eventos.emit('evento', { tipo: 'bandeja' } satisfies Evento);
+        return responder(res, r.ok ? 200 : 409, r);
       }
       return responder(res, 404, { error: 'no existe' });
     })().catch((e: unknown) => {

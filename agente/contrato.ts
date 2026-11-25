@@ -58,6 +58,8 @@ export interface Contrato {
     subtitulo: string;
     /** El texto del botón que arma los borradores de difusión, si el negocio difunde. */
     redactar?: string;
+    /** Rótulo de la pestaña operativa del negocio (por ejemplo «4 · Gestión inmobiliaria»), si declara `paneles`. */
+    operacion?: string;
   };
 }
 
@@ -175,10 +177,53 @@ export interface GuionDeEnsayo {
   redactar(funcion: string, resultado: Argumentos): string;
 }
 
+export interface EtiquetaDeEstado {
+  texto: string;
+  tono: 'ok' | 'alerta' | 'malo' | 'info' | 'neutro';
+}
+
+export interface AccionDeFila {
+  id: string;
+  rotulo: string;
+  estilo?: 'primario' | 'peligro' | 'normal';
+}
+
+export interface ItemDeSeccion {
+  id: string;
+  titulo: string;
+  subtitulo?: string;
+  estado?: EtiquetaDeEstado;
+  campos: { rotulo: string; valor: string; enlace?: string }[];
+  notas?: string;
+  acciones?: AccionDeFila[];
+}
+
+export interface SeccionOperativa {
+  id: string;
+  titulo: string;
+  pendientes?: number;
+  total: number;
+  vacio: string;
+  items: ItemDeSeccion[];
+}
+
+export interface VistaOperativa {
+  pendientes: number;
+  resumen: { rotulo: string; valor: string | number; detalle?: string }[];
+  secciones: SeccionOperativa[];
+}
+
+/** Vistas operativas del negocio para la consola (reservas, alertas, catálogo…), agnósticas al rubro. */
+export interface PanelesDelNegocio {
+  ver(): Promise<VistaOperativa>;
+  accion?(seccionId: string, itemId: string, accionId: string): Promise<{ ok: boolean; motivo: string }>;
+}
+
 /** Lo que el arranque recibe de `dominio/index.ts`. */
 export interface Dominio {
   negocio: Negocio;
   difusion?: Difusion;
+  paneles?: PanelesDelNegocio;
   /** Carga o refresca los datos del negocio: al arrancar y cada `cadaMs`. Devuelve si entró algo nuevo (entonces se redactan las difusiones). */
   actualizar?: { cadaMs: number; correr(alArrancar: boolean): Promise<boolean> };
   ensayo?: GuionDeEnsayo;

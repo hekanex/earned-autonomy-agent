@@ -83,10 +83,20 @@ async function insertar(cliente: PoolClient, fecha: string, cargaId: number, foc
   );
 }
 
-/** Los días cargados, del más nuevo al más viejo. */
-export async function fechasCargadas(base: Base): Promise<string[]> {
+/** La fecha de hoy (AAAA-MM-DD) en Bolivia. */
+export function hoyEnBolivia(ahora: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(ahora);
+}
+
+/**
+ * Los días cargados hasta `hoy` (en Bolivia), del más nuevo al más viejo. Los archivos de INPE van por día UTC: desde
+ * las 20:00 de Bolivia ya existe el de «mañana», casi vacío, y tomarlo como el último día hacía contestar «0 detecciones»
+ * toda la noche. Ese día se usa recién cuando en Bolivia también es ese día.
+ */
+export async function fechasCargadas(base: Base, hoy: string = hoyEnBolivia()): Promise<string[]> {
   const { rows } = await base.query<{ f: string }>(
-    `SELECT DISTINCT to_char(fecha, 'YYYY-MM-DD') AS f FROM cargas ORDER BY f DESC LIMIT 30`,
+    `SELECT DISTINCT to_char(fecha, 'YYYY-MM-DD') AS f FROM cargas WHERE fecha <= $1::date ORDER BY f DESC LIMIT 30`,
+    [hoy],
   );
   return rows.map((r) => r.f);
 }

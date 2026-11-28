@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aplicarEsquemas, conectar, ESQUEMAS } from '../base/postgres.js';
-import { cargarDia, consultarFocos, normalizar, resolverLugar } from './focos.js';
+import { cargarDia, consultarFocos, fechasCargadas, hoyEnBolivia, normalizar, resolverLugar } from './focos.js';
 
 const SC = 'Santa Cruz';
 const CONOCIDOS = [
@@ -17,6 +17,11 @@ const CONOCIDOS = [
   { departamento: 'El Beni', provincia: 'Moxos' },
   { departamento: 'Tarija', provincia: 'Cercado' },
 ];
+
+test('hoy en Bolivia: a las 21:00 del 27 sigue siendo el 27, aunque en UTC ya sea el 28', () => {
+  assert.equal(hoyEnBolivia(new Date('2026-11-28T01:00:00Z')), '2026-11-27');
+  assert.equal(hoyEnBolivia(new Date('2026-11-28T04:00:00Z')), '2026-11-28');
+});
 
 test('lugares: sin tildes ni mayúsculas, una parte del nombre alcanza, «Beni» es «El Beni»', () => {
   assert.equal(normalizar('  Ñuflo de CHÁVEZ '), 'nuflo de chavez');
@@ -136,6 +141,12 @@ test(
       assert.deepEqual(despues.estado === 'ok' && [despues.detecciones, despues.riesgoFuegoMaximo], [3, 0.95]);
       const { rows } = await base.query<{ n: number }>('SELECT count(*)::int AS n FROM focos');
       assert.equal(rows[0]?.n, 6);
+
+      // A las 20:00 de Bolivia ya existe el archivo del día UTC siguiente, casi vacío: no cuenta como «el último día»
+      // hasta que en Bolivia también sea ese día.
+      assert.equal((await cargarDia(base, '2026-11-20', async () => ENCABEZADO)).estado, 'cargada');
+      assert.deepEqual(await fechasCargadas(base, '2026-11-19'), ['2026-11-19']);
+      assert.deepEqual(await fechasCargadas(base, '2026-11-20'), ['2026-11-20', '2026-11-19']);
     } finally {
       await base.query(`DROP SCHEMA IF EXISTS ${esquema} CASCADE`).catch(() => {});
       await base.end();

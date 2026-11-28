@@ -136,8 +136,21 @@ Con `GEMINI_MODEL=falso` el agente usa un modelo de ensayo, determinista y sin r
 El agente corre en tu máquina y habla por WhatsApp a través de la API de PulseChat. Para desarrollar alcanza el
 **sandbox**: un número compartido al que te unís desde tu teléfono, sin línea propia.
 
+#### Tu cuenta de developer, gratis y con enlace mágico
+
+Para usar el número de pruebas (sandbox) de WhatsApp no hace falta una línea propia ni una tarjeta: te registrás como
+developer con tu correo.
+
+1. Entrá a https://pulsechat.hekanex.com/auth/login y tocá **Enviar enlace mágico**.
+2. Escribí tu correo. Te llega un enlace que vale 15 minutos y sirve una sola vez; al abrirlo se crea tu cuenta de
+   developer, sin contraseña.
+3. En **Desarrolladores** creás tu clave de test (`nx_test_…`), ves tu código de unión y el número del sandbox, y
+   configurás tu webhook.
+
+Al registrarte aceptás los [términos para developers](https://hekanex.com/legal/terminos-developers).
+
 1. `ngrok http 3000` para que PulseChat llegue a tu máquina (con el dominio fijo gratis de ngrok, la URL no cambia).
-2. En el panel de developers de PulseChat: una clave **de test** (`nx_test_…`) y un webhook `v2` de **todas las
+2. En el panel de developers de PulseChat (con la cuenta del paso anterior): una clave **de test** (`nx_test_…`) y un webhook `v2` de **todas las
    líneas** con `message.received`, apuntando a `https://<tu-url-de-ngrok>/webhook`. Guardá el secreto: se ve una
    sola vez. Al crear la clave, el selector «Modo» viene en Live: elegí **Test**. La URL de ngrok copiala de
    `http://127.0.0.1:4040`, no de la terminal (ahí puede verse cortada). Usá una cuenta sin líneas reales: ese webhook recibe también lo que entra por las líneas reales de la

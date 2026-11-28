@@ -82,3 +82,11 @@ test('juzgar: ante un nombre ambiguo, preguntar es acuerdo y dar una cifra es co
   const contesto = await juzgar('focos en San Ignacio', 'En San Ignacio hubo 2 detecciones.', HOY, deps(amb));
   assert.equal(contesto.aplica && contesto.acuerdo, false);
 });
+
+test('una provincia con el mismo nombre en dos departamentos va sin departamento (la base la da por ambigua)', () => {
+  const conCercado = [...CONOCIDOS, { departamento: 'El Beni', provincia: 'Cercado' }, { departamento: 'Cochabamba', provincia: 'Cercado' }];
+  assert.deepEqual(interpretar('¿Y en Cercado?', HOY, conCercado), { consulta: { provincia: 'Cercado' } });
+  assert.deepEqual(interpretar('focos de calor en Cercado de Cochabamba', HOY, conCercado), {
+    consulta: { provincia: 'Cercado', departamento: 'Cochabamba' },
+  });
+});

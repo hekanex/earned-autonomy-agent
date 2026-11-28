@@ -63,8 +63,14 @@ export function interpretar(
   const preciso = precisos[0];
   if (preciso) {
     const consulta: ConsultaFocos = { ...base, provincia: preciso.tipo === 'municipio' ? titulo(preciso.clave) : (preciso.lugar.provincia ?? '') };
-    if (preciso.tipo === 'provincia') consulta.departamento = preciso.lugar.departamento;
-    else if (departamentos[0]) consulta.departamento = departamentos[0].lugar.departamento;
+    if (preciso.tipo === 'provincia') {
+      // Una provincia con el mismo nombre en varios departamentos (Cercado está en El Beni, Cochabamba, Oruro y Tarija):
+      // sin departamento en la pregunta, la consulta va sin él y la base contesta que es ambigua. Antes el juez se quedaba
+      // con la primera y corregía al agente que, bien, había preguntado cuál.
+      const homonimos = new Set(candidatos.filter((c) => c.tipo === 'provincia' && c.clave === preciso.clave).map((c) => c.lugar.departamento));
+      if (homonimos.size <= 1) consulta.departamento = preciso.lugar.departamento;
+      else if (departamentos[0]) consulta.departamento = departamentos[0].lugar.departamento;
+    } else if (departamentos[0]) consulta.departamento = departamentos[0].lugar.departamento;
     return { consulta };
   }
   if (departamentos[0]) return { consulta: { ...base, departamento: departamentos[0].lugar.departamento } };

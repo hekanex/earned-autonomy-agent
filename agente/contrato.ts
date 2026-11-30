@@ -129,7 +129,14 @@ export type Veredicto =
 export interface Negocio {
   /** Una lectura que pidió el modelo. Los argumentos ya pasaron por el esquema de la función. */
   leer(funcion: string, argumentos: Argumentos): Promise<object>;
-  /** Compara el borrador del agente con la fuente de verdad del negocio (para la función `juzgada`). */
+  /**
+   * Compara el borrador del agente con la fuente de verdad del negocio (para la función `juzgada`).
+   * Ante la duda, abstenerse (`aplica: false`): una corrección reemplaza lo que sale y le resta a la escalera, así que
+   * un juez que no entendió la pregunta hace más daño que uno que no juzga. Abstenerse cuando no reconoce lo que se
+   * pregunta (un lugar, un producto), cuando la pregunta no tiene una sola respuesta en la fuente (un ranking, una
+   * opinión) o cuando no es del negocio. El núcleo ya no le pasa los turnos sin consulta ni cifra, ni los de otra
+   * función (`motivoParaNoJuzgar` en `gobierno.ts`). PRD-086 §13.2.
+   */
   juzgar(pregunta: string, borrador: string, hoy: string): Promise<Veredicto>;
   preparar(funcion: string, contactoId: number, argumentos: Argumentos): Promise<Preparacion>;
   ejecutar(funcion: string, contactoId: number, argumentos: Argumentos): Promise<Recibo>;

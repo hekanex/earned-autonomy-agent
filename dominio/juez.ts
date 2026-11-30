@@ -15,6 +15,21 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
 const DEPARTAMENTOS = ['Santa Cruz', 'El Beni', 'La Paz', 'Pando', 'Cochabamba', 'Tarija', 'Chuquisaca', 'Oruro', 'Potosí'];
 const SOBRE_FUEGO = /\b(focos?|fuegos?|incendios?|quemas?|chaqueos?|detecciones?|calor|humo|arde|ardiendo)\b/;
 const ES_ESCRITURA = /\b(suscrib\w*|avis\w*|baja|alertas?)\b/;
+/** Preguntas sin una sola cifra en la base: «¿cuál es la provincia con más…?», «las zonas más críticas». */
+const ES_RANKING = /\b(mas|mayor|mayores|menos|menor|peor|peores|criticas?|criticos?|ranking|top)\b/;
+/** Palabras que pueden seguir a «en», «de» o «provincia» sin ser un lugar. */
+const NO_SON_LUGAR = new Set(
+  (
+    'hoy ayer anteayer bolivia total todo toda todos todas este esta estos estas ese esa momento ahora dia dias semana mes ano ' +
+    'hora horas ultimo ultima ultimos ultimas nivel general pais mi tu su sus cada que cual cuales como cuantos cuantas hay ' +
+    'estado reporte datos informacion actual actuales foco focos calor fuego fuegos incendio incendios humo satelite inpe ' +
+    'deteccion detecciones punto puntos provincia provincias departamento departamentos municipio municipios zona zonas ' +
+    'region regiones lugar lugares area areas fecha favor ningun ninguna ningunos algun alguna lado lados parte partes ' +
+    MESES.join(' ')
+  ).split(' '),
+);
+/** Las que no cuentan como «otra cosa» cuando la pregunta no nombra el fuego («¿y de Chiquitos?», «la de Velasco»). */
+const RELLENO = new Set('y o a e en de del la el los las al por para con sobre ahora tambien entonces pues si no ok'.split(' '));
 
 export interface Interpretacion {
   consulta: ConsultaFocos;
@@ -53,6 +68,13 @@ export function interpretar(
       resto = resto.replaceAll(buscado, ' · ');
     }
   }
+  // T-17 (PRD-086 §13.2): ante la duda, el juez no juzga. En el DevFest, comparar contra el total de Bolivia una
+  // pregunta que no entendía sumó correcciones falsas y mandó una respuesta peor que la del agente.
+  if (ES_RANKING.test(texto)) return { noAplica: 'pregunta por un ranking: la base no tiene una sola cifra' };
+  const desconocido = lugarDesconocido(resto);
+  if (desconocido) return { noAplica: `no reconoce el lugar «${desconocido}»` };
+  if (!SOBRE_FUEGO.test(texto) && palabrasQueSobran(resto) >= 2) return { noAplica: 'no pregunta por focos de calor' };
+
   const departamentos = encontrados.filter((e) => e.tipo === 'departamento');
   const precisos = encontrados.filter((e) => e.tipo !== 'departamento');
   const distintos = new Set(precisos.map((e) => `${e.tipo}:${e.lugar.departamento}:${e.lugar.provincia}`));
@@ -95,8 +117,17 @@ export async function juzgar(
 
   if (r.estado === 'ok') {
     const correcta = respuestaDeLaBase(r);
-    const dijoCero = r.detecciones === 0 && /\b(no hubo|ninguna|sin detecciones|no se detect)/.test(sinSignos(borrador));
+    const dijoCero =
+      r.detecciones === 0 &&
+      /\b(no hubo|ninguna|sin detecciones|no se detect|no (encontre|hay|tengo|tenemos|existen|se encontraron|se registraron) (registros|datos|detecciones))/.test(
+        sinSignos(borrador),
+      );
     const acuerdo = numeros.has(r.detecciones) || dijoCero;
+    // La pregunta no nombra un lugar («dame los focos de calor») y el agente contestó por uno que salió antes en la
+    // conversación: el juez no ve ese contexto, así que no juzga en vez de corregir contra el total de Bolivia.
+    if (!acuerdo && !i.consulta.departamento && !i.consulta.provincia && nombraUnLugar(borrador, await deps.conocidos())) {
+      return { aplica: false, motivo: 'la pregunta no nombra un lugar y el agente contestó por uno de la conversación' };
+    }
     return {
       aplica: true,
       acuerdo,
@@ -178,4 +209,25 @@ function armar(anio: string, mes: string, dia: string): string | undefined {
   const d = Number(dia);
   if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return undefined;
   return `${anio}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/** Un lugar que sigue a «en», «de» o «provincia» y que el juez no reconoce (los conocidos ya se quitaron del texto). */
+function lugarDesconocido(resto: string): string | null {
+  const limpio = ` ${resto} `.replace(/ (focos?|puntos?|detecciones?|incendios?) (de|del) (calor|fuego|incendio)s? /g, ' · ');
+  for (const m of limpio.matchAll(/\b(?:en|de|del|provincia|departamento|municipio)\s+(?:(?:la|el|los|las)\s+)?([a-z]{3,})/g)) {
+    const palabra = m[1] ?? '';
+    if (!NO_SON_LUGAR.has(palabra) && !RELLENO.has(palabra)) return palabra;
+  }
+  return null;
+}
+
+/** Cuántas palabras quedan que no son lugares conocidos, relleno ni del tema. */
+function palabrasQueSobran(resto: string): number {
+  return resto.split(' ').filter((p) => /^[a-z]{2,}$/.test(p) && !RELLENO.has(p) && !NO_SON_LUGAR.has(p)).length;
+}
+
+/** Si el borrador nombra una provincia o un departamento conocido. */
+function nombraUnLugar(borrador: string, conocidos: readonly { departamento: string; provincia: string }[]): boolean {
+  const b = ` ${sinSignos(borrador)} `;
+  return conocidos.some((l) => b.includes(` ${normalizar(l.provincia)} `)) || DEPARTAMENTOS.some((d) => b.includes(` ${normalizar(d)} `));
 }

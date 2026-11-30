@@ -189,7 +189,8 @@ export function crearGobierno(d: DependenciasGobierno) {
       let texto = verificado.texto;
       let veredicto: Veredicto | null = null;
       let despues: (() => Promise<void>) | undefined;
-      if (juzgada && !r.error && !plan && !recibos.length && !enRevision.length) {
+      const sinJuez = juzgada ? motivoParaNoJuzgar(juzgada, r.llamadas, texto) : null;
+      if (juzgada && !r.error && !plan && !recibos.length && !enRevision.length && !sinJuez) {
         const nivelJuzgada = niveles[juzgada] ?? 'sugerir';
         if (nivelJuzgada === 'sugerir') {
           veredicto = await negocio.juzgar(t.texto, texto, d.hoy());
@@ -260,6 +261,7 @@ export function crearGobierno(d: DependenciasGobierno) {
         llamadas: r.llamadas.map((l) => ({ nombre: l.nombre, argumentos: l.argumentos, estado: (l.resultado as { estado?: string } | null)?.estado ?? null })),
         borrador: r.texto,
         verificador: verificado.corregido ? verificado.motivo : 'ok',
+        ...(sinJuez ? { sinJuez } : {}),
         veredicto: veredicto ?? (despues ? 'se audita después de enviar' : null),
         plan: plan ? { id: plan.id, resumen: plan.resumen } : null,
         recibos: recibos.map((x) => x.id),
@@ -457,3 +459,27 @@ function enlaceDeLlamadas(llamadas: readonly { resultado: unknown }[]): EnlaceEx
 }
 
 export type Gobierno = ReturnType<typeof crearGobierno>;
+
+/**
+ * T-17 (lecciones del DevFest, PRD-086 §13.2): cuándo el núcleo NO le pasa el turno al juez, para cualquier negocio.
+ * Un caso cuenta para la escalera solo si el agente contestó con la función juzgada o afirmó una cifra por su cuenta.
+ *   - Si el modelo usó otra función (una escritura, aunque haya fallado), el turno es parte de ese flujo, no una consulta.
+ *   - Si no usó la juzgada y no da ninguna cifra, el agente se negó, repreguntó o habló de otra cosa: no hay nada que
+ *     comparar con la fuente de verdad. En el DevFest estos casos sumaron correcciones falsas («decime que hay 666»).
+ * Devuelve el motivo (queda en la traza) o `null` si el turno se juzga.
+ */
+export function motivoParaNoJuzgar(juzgada: string, llamadas: readonly { nombre: string }[], borrador: string): string | null {
+  if (llamadas.some((l) => l.nombre !== juzgada)) return 'el turno usó otra función';
+  if (llamadas.some((l) => l.nombre === juzgada)) return null;
+  if (afirmaCifra(borrador)) return null;
+  return 'el agente no consultó ni dio una cifra';
+}
+
+/** Si el texto trae una cantidad, sin contar fechas (28/11, 2026-11-28) ni horas (11:01). */
+export function afirmaCifra(texto: string): boolean {
+  const sinFechas = texto
+    .replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, ' ')
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
+    .replace(/\b\d{1,2}:\d{2}\b/g, ' ');
+  return /\d/.test(sinFechas);
+}

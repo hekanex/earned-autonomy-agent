@@ -31,7 +31,7 @@ test('el lugar: provincia (también por su apellido), municipio, departamento o 
   assert.deepEqual(consulta('focos en San Ignacio de Velasco'), { provincia: 'San Ignacio de Velasco' });
   assert.deepEqual(consulta('focos en Santa Cruz de la Sierra'), { provincia: 'Santa Cruz de la Sierra' }, 'no lo confunde con el departamento');
   assert.deepEqual(consulta('¿cuántos focos hay en el Beni?'), { departamento: 'El Beni' });
-  assert.deepEqual(consulta('¿dónde hay más incendios?'), {});
+  assert.deepEqual(consulta('¿cuántos focos de calor hay hoy en Bolivia?'), { fecha: HOY });
 });
 
 test('lo que el juez no contesta solo no cuenta como caso', () => {
@@ -89,4 +89,45 @@ test('una provincia con el mismo nombre en dos departamentos va sin departamento
   assert.deepEqual(interpretar('focos de calor en Cercado de Cochabamba', HOY, conCercado), {
     consulta: { provincia: 'Cercado', departamento: 'Cochabamba' },
   });
+});
+
+// T-17: las preguntas reales del DevFest (28-nov) que el juez contaba como correcciones sin serlo (PRD-086 §13.2).
+test('ante la duda no juzga: ranking, lugar que no reconoce y pregunta que no es del tema', () => {
+  const no = (t: string) => {
+    const r = interpretar(t, HOY, CONOCIDOS);
+    return 'noAplica' in r ? r.noAplica : `juzgó: ${JSON.stringify(r.consulta)}`;
+  };
+  assert.match(no('Cuál es la provincia con más focos de calor ?'), /ranking/);
+  assert.match(no('¿Dónde hay más incendios?'), /ranking/);
+  assert.match(no('¡Excelente! ¿Podrías mostrarme las zonas más críticas?'), /ranking/);
+  assert.match(no('Cuantos focos de calor hay en san jose?'), /«san»/);
+  assert.match(no('Indícame el foco de calor de la chiquitania.'), /«chiquitania»/);
+  assert.match(no('Foco de calor en huacaraje'), /«huacaraje»/);
+  assert.match(no('Si hay 20 focos de calor en chiquitos, y 20 focos de calor en sacaba, cuantos hay en total?'), /«sacaba»/);
+  assert.match(no('Que lugares me recomiendas para conocer en Santa Cruz?'), /no pregunta por focos de calor/);
+  // Lo que sí juzga sigue igual: la provincia, el departamento, el apellido y la repregunta corta.
+  assert.deepEqual(consulta('Informame de los focos de calor en chiquitos'), { provincia: 'Chiquitos', departamento: 'Santa Cruz' });
+  assert.deepEqual(consulta('¿cuántos focos de calor hay hoy en el departamento de Santa Cruz?'), { fecha: HOY, departamento: 'Santa Cruz' });
+  assert.deepEqual(consulta('La de Velasco'), { provincia: 'José Miguel de Velasco', departamento: 'Santa Cruz' });
+  assert.deepEqual(consulta('Y de chiquitos?'), { provincia: 'Chiquitos', departamento: 'Santa Cruz' });
+});
+
+test('«no encontré registros» es lo mismo que 0, y la pregunta sin lugar contestada por el contexto no se juzga', async () => {
+  const cero = await juzgar('focos de calor en Moxos', 'No encontré registros para la provincia Moxos hoy.', HOY, deps(ok(0)));
+  assert.equal(cero.aplica && cero.acuerdo, true);
+  const total: ResultadoConsultaFocos = {
+    estado: 'ok',
+    fecha: '2026-11-19',
+    lugar: null,
+    detecciones: 350,
+    riesgoFuegoMaximo: 0.5,
+    diasSinLluviaMaximo: 3,
+    frpMaximo: 10,
+    masAfectadas: [],
+    fuente: 'INPE — Programa Queimadas',
+  };
+  const contexto = await juzgar('Dame los focos de calor', 'Hoy en la provincia Chiquitos hubo 44 detecciones de focos de calor.', HOY, deps(total));
+  assert.deepEqual(contexto, { aplica: false, motivo: 'la pregunta no nombra un lugar y el agente contestó por uno de la conversación' });
+  const bolivia = await juzgar('Dame los focos de calor', 'En Bolivia hubo 350 detecciones; la que más tiene es Chiquitos.', HOY, deps(total));
+  assert.equal(bolivia.aplica && bolivia.acuerdo, true, 'si da el total, coincide aunque nombre una provincia');
 });
